@@ -46,6 +46,24 @@ button { font: inherit; cursor: pointer; }
   background: rgba(255, 255, 255, .16); color: #fff; font-size: 15px;
 }
 .kopf button.aktiv { background: #fff; color: var(--kopf); font-weight: 600; }
+.kopf-link {
+  flex: none; border-radius: 8px; padding: 8px 12px;
+  background: rgba(255, 255, 255, .16); color: #fff; font-size: 15px; text-decoration: none;
+}
+
+/* Textseiten (Impressum, Datenschutz) */
+.text-seite { padding-bottom: calc(40px + env(safe-area-inset-bottom)); line-height: 1.55; }
+.text-seite h2 { margin: 24px 0 6px; font-size: 18px; }
+.text-seite p { margin: 0 0 10px; }
+.text-seite a { color: var(--kopf); overflow-wrap: anywhere; }
+.text-seite .kurz { padding: 12px 14px; border-radius: var(--radius); background: #e6eef8; }
+.platzhalter { background: #ffe58a; padding: 0 3px; border-radius: 3px; }
+.hinweis-klein { margin-top: 28px !important; color: var(--leise); font-size: 14px; }
+
+/* Fußzeile mit rechtlichen Links */
+.fuss { text-align: center; font-size: 14px; color: var(--leise); margin: 4px 0 0; }
+.fuss a { color: var(--leise); }
+.sperre .fuss, .sperre .fuss a { color: #cfe0f5; margin-top: 12px; }
 
 .inhalt {
   max-width: 720px; margin: 0 auto;

@@ -8,6 +8,22 @@ App und **auch offline**.
 |---|---|---|---|
 | <img src="screenshots/liste.png" width="200"> | <img src="screenshots/karte.png" width="200"> | <img src="screenshots/pruefung.png" width="200"> | <img src="screenshots/sperre.png" width="200"> |
 
+## Für Fahrlehrer-Kollegen: kostenlos und Open Source
+
+- **Einfach nutzen:** Link öffnen und auf dem Handy installieren (siehe *Installieren* unten).
+  Es gibt kein Konto und keine Kosten; die Daten bleiben auf dem eigenen Handy.
+- **Eigene Kopie betreiben** (z. B. für die eigene Fahrschule mit eigenem Impressum):
+  1. Auf GitHub oben rechts **Fork** klicken.
+  2. Im eigenen Fork **Settings → Pages →** Source „Deploy from a branch“, Branch **main**, Ordner **/ (root)** → **Save**.
+  3. In `impressum.html` und `datenschutz.html` die eigenen Angaben eintragen.
+  4. Nach etwa einer Minute ist die eigene Kopie unter `https://<github-name>.github.io/ausbildungskarte/` erreichbar.
+- **Mitmachen:** Fehler melden oder Vorschläge machen über *Issues* auf GitHub.
+- **Lizenz:** [MIT](LICENSE) – frei nutzbar, veränderbar und weitergebbar, ohne Gewähr.
+
+> **Hinweis:** Die vorgegebenen Inhalte (Kategorien, Sonderfahrten, Fehlergrenze) sind Vorschläge. Sie ersetzen nicht
+> die Fahrschüler-Ausbildungsordnung oder die Prüfungsrichtlinie. Die Verantwortung für Ausbildung und Prüfungsreife
+> liegt beim Fahrlehrer; alle Inhalte sind in der App änderbar.
+
 ## Bedienung
 
 Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung** (Prüfungsvorbereitung).
@@ -98,6 +114,8 @@ deshalb regelmäßig **Sicherung speichern**. Die Startseite zeigt das Datum der
 | `style.css` | Aussehen |
 | `sw.js` | Service Worker für Offline-Betrieb |
 | `manifest.webmanifest`, `icons/` | Installierbarkeit, App-Symbol |
+| `impressum.html`, `datenschutz.html` | Rechtliche Seiten (Angaben des Betreibers eintragen) |
+| `LICENSE` | MIT-Lizenz |
 | `test/` | Tests: `node --test` in diesem Ordner |
 
 Reines HTML/CSS/JavaScript, **kein Build-Schritt**. Lokal testen:
