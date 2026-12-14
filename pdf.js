@@ -65,13 +65,16 @@
   const RAND = 42;
   const GRAU = "0.93 0.93 0.93";
   const LINIE = "0.6 0.6 0.6";
+  // Hintergrund für Ampel-Bewertungen (hell, damit der Text lesbar bleibt)
+  const FARBEN = { gruen: "0.86 0.94 0.88", gelb: "1 0.94 0.7", rot: "0.98 0.8 0.8" };
 
   /**
    * @param karte {
    *   titel, info,                       // Kopf
    *   spalten: ["besprochen", ...],      // Stufen-Spalten
    *   abschnitte: [{ name, punkte: [{ name, stufe }      // stufe 0..spalten.length
-   *                               | { name, wert, erledigt }] }]  // Text über alle Spalten
+   *                               | { name, wert, erledigt, farbe? }] }]  // Text über alle Spalten
+   *                                 farbe: "gruen" | "gelb" | "rot"; spaltenName am Abschnitt: Kopf dieser Spalte
    * }
    * @returns Uint8Array mit der PDF-Datei
    */
@@ -107,7 +110,7 @@
         // Abschnitt ohne Stufen (nur „erledigt“ / „3 von 5“): eine Spalte „Stand“
         const breite = spaltenBreite * karte.spalten.length;
         rechteck(RAND + nameBreite, y, breite, h, GRAU);
-        mittig("Stand", RAND + nameBreite, breite, y + 7.5, "fett", 9);
+        mittig(nurStand, RAND + nameBreite, breite, y + 7.5, "fett", 9);
         return;
       }
       karte.spalten.forEach((s, i) => {
@@ -122,20 +125,23 @@
       // Überschrift nicht allein unten auf der Seite stehen lassen
       if (y - 22 - 26 < RAND + 20) neueSeite();
       const nurStand = abschnitt.punkte.every((p) => p.wert !== undefined);
-      tabellenKopf(abschnitt.name, nurStand);
+      const kopfText = abschnitt.spaltenName || "Stand";
+      tabellenKopf(abschnitt.name, nurStand && kopfText);
 
       for (const punkt of abschnitt.punkte) {
         const zeilen = umbrechen(punkt.name, "normal", 10, nameBreite - 12);
         const h = Math.max(22, zeilen.length * 12.5 + 9);
-        if (y - h < RAND + 20) { neueSeite(); tabellenKopf(abschnitt.name + " (Fortsetzung)", nurStand); }
+        if (y - h < RAND + 20) { neueSeite(); tabellenKopf(abschnitt.name + " (Fortsetzung)", nurStand && kopfText); }
         y -= h;
         rechteck(RAND, y, nameBreite, h, "1 1 1");
         zeilen.forEach((z, i) => text(z, RAND + 6, y + h - 14.5 - i * 12.5, "normal", 10));
         if (punkt.wert !== undefined) {
           // Haken/Zähler: ein Feld über alle Stufen-Spalten, z. B. „erledigt“ oder „3 von 5“
           const breite = spaltenBreite * karte.spalten.length;
-          rechteck(RAND + nameBreite, y, breite, h, punkt.erledigt ? "0.86 0.94 0.88" : "1 1 1");
-          mittig(String(punkt.wert), RAND + nameBreite, breite, y + h / 2 - 3.5, punkt.erledigt ? "fett" : "normal", 10);
+          const fuellung = FARBEN[punkt.farbe] || (punkt.erledigt ? FARBEN.gruen : "1 1 1");
+          rechteck(RAND + nameBreite, y, breite, h, fuellung);
+          mittig(String(punkt.wert), RAND + nameBreite, breite, y + h / 2 - 3.5,
+            punkt.erledigt || punkt.farbe ? "fett" : "normal", 10);
         } else {
           karte.spalten.forEach((_, i) => {
             const x = RAND + nameBreite + i * spaltenBreite;

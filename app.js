@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const { Karte, STUFEN, KARTEN } = window.Ausbildungskarte;
+  const { Karte, STUFEN, AMPEL, GRUEN, GELB, ROT, KARTEN } = window.Ausbildungskarte;
   const SCHLUESSEL = "ausbildungskarte";
   const SICHERUNG = "ausbildungskarte-letzte-sicherung";
 
@@ -152,7 +152,7 @@
     for (const s of schueler) {
       const { fertig, gesamt } = karte.fortschritt(s.id, { karte: "ausbildung" });
       const pruefung = karte.fortschritt(s.id, { karte: "pruefung" });
-      const bereit = pruefung.gesamt > 0 && pruefung.fertig === pruefung.gesamt;
+      const bereit = karte.pruefungsreif(s.id);
       kinder.push(el("button", { class: "schueler", onclick: () => { location.hash = "#/s/" + s.id; } },
         el("span", { class: "name" }, s.name,
           el("small", { class: bereit ? "bereit" : "" },
@@ -195,7 +195,7 @@
     if (!s) { location.hash = "#/"; return; }
     const istPruefung = kartenId === "pruefung";
     const { fertig, gesamt } = karte.fortschritt(id, { karte: kartenId });
-    const bereit = istPruefung && gesamt > 0 && fertig === gesamt;
+    const bereit = istPruefung && karte.pruefungsreif(id);
 
     const inhalt = [
       el("div", { class: "reiter", role: "tablist" },
@@ -209,9 +209,14 @@
           el("span", {}, `${fertig} von ${gesamt} ${istPruefung ? "erledigt" : "beherrscht"}`),
           el("span", {}, `seit ${datum(s.angelegt)}`)),
         balken(fertig, gesamt)),
-      bereit && el("div", { class: "bereit-hinweis" }, "Alle Punkte erledigt – bereit für die Prüfung."),
-      el("div", { class: "legende" },
-        STUFEN.map((n, i) => el("span", { style: `--farbe:var(--s${i})` }, n))),
+      bereit && el("div", { class: "bereit-hinweis" }, "Alles erledigt und Simulation bestanden – bereit für die Prüfung."),
+      istPruefung && ergebnisKasten(s),
+      istPruefung
+        ? el("div", { class: "legende" },
+          [["--a1", AMPEL[GRUEN]], ["--a2", AMPEL[GELB]], ["--a3", AMPEL[ROT]]]
+            .map(([f, n]) => el("span", { style: `--farbe:var(${f})` }, n)))
+        : el("div", { class: "legende" },
+          STUFEN.map((n, i) => el("span", { style: `--farbe:var(--s${i})` }, n))),
     ];
 
     for (const kat of karte.kategorien(kartenId)) inhalt.push(kategorieBlock(s, kat));
@@ -222,6 +227,10 @@
           const n = await frageText("Neue Kategorie", istPruefung ? "z. B. Prüfungsstrecke" : "z. B. Autobahn, Überlandfahrt");
           if (n) { karte.kategorieHinzufuegen(n, kartenId); render(); }
         } }, "+ Neue Kategorie"),
+        istPruefung && el("button", { class: "knopf grau voll", onclick: async () => {
+          const z = await frageZahl("Fehlergrenze: ab wie vielen leichten Fehlern nicht bestanden?", karte.fehlerGrenze);
+          if (z) { karte.fehlerGrenzeSetzen(z); render(); }
+        } }, `Fehlergrenze ändern (jetzt: ab ${karte.fehlerGrenze} leichten Fehlern)`),
         el("button", { class: "knopf grau voll", onclick: async () => {
           const n = await frageText("Name ändern", "Vor- und Nachname", s.name);
           if (n) { karte.schuelerUmbenennen(id, n); render(); }
@@ -253,6 +262,7 @@
     if (p.art === "zaehler") {
       return { text: `${wert} / ${p.ziel}`, farbe: wert >= p.ziel ? 3 : wert > 0 ? 2 : 0 };
     }
+    if (p.art === "ampel") return { text: AMPEL[wert], ampel: wert };
     return { text: STUFEN[wert], farbe: wert };
   }
 
@@ -289,6 +299,19 @@
               karte.punktLoeschen(kat.id, p.id); render();
             }
           } }, "Löschen"));
+      }
+      if (p.art === "ampel") {
+        // Ampel: je ein Knopf für grün / gelb / rot; nochmal tippen entfernt die Bewertung
+        const wert = karte.stufe(s.id, p.id);
+        const knopf = (farbe, kurz) => el("button", {
+          class: `ampel-knopf a${farbe}` + (wert === farbe ? " an" : ""),
+          "aria-pressed": wert === farbe ? "true" : "false",
+          "aria-label": `${p.name}: ${AMPEL[farbe]}`,
+          onclick: () => { karte.ampelSetzen(s.id, p.id, farbe); render(); },
+        }, kurz);
+        return el("div", { class: "punkt" + (wert ? ` bewertet-${wert}` : "") },
+          el("span", { class: "name" }, p.name),
+          el("div", { class: "ampel" }, knopf(GRUEN, "OK"), knopf(GELB, "leicht"), knopf(ROT, "schwer")));
       }
       if (p.art === "zaehler") {
         // Zähler: eigene Knöpfe für − und +
@@ -329,6 +352,32 @@
       } }, `+ Punkt zu „${kat.name}“`));
   }
 
+  /** Auswertung der Prüfungssimulation: Fehler zählen, bestanden oder nicht. */
+  function ergebnisKasten(s) {
+    const e = karte.pruefungsErgebnis(s.id);
+    const titel = { bestanden: "Bestanden", nicht_bestanden: "Nicht bestanden", offen: "Noch nicht fertig bewertet" }[e.status];
+    const grund = e.schwer > 0 ? "Schwerer Fehler"
+      : e.status === "nicht_bestanden" ? `${e.leicht} leichte Fehler – Grenze ist ${e.grenze}`
+        : e.status === "offen" ? `${e.offen} von ${e.gesamt} Punkten noch offen` : "Alle Punkte bewertet";
+    return el("div", { class: `ergebnis ergebnis-${e.status}` },
+      el("div", { class: "ergebnis-kopf" },
+        el("strong", {}, titel),
+        el("span", {}, grund)),
+      el("div", { class: "ergebnis-zahlen" },
+        el("span", {}, el("b", {}, e.ohneFehler), " ohne Fehler"),
+        el("span", {}, el("b", {}, e.leicht), ` leicht (max. ${e.grenze - 1})`),
+        el("span", {}, el("b", {}, e.schwer), " schwer")),
+      (e.gesamt - e.offen > 0) && el("button", { class: "link", onclick: async () => {
+        const ok = await oeffneDialog({
+          titel: "Neue Prüfungssimulation?",
+          text: `Alle Ampel-Bewertungen von „${s.name}“ werden zurückgesetzt. Voraussetzungen und Sonderfahrten bleiben. ` +
+            "Tipp: Vorher ein PDF erstellen, wenn du das Ergebnis aufheben willst.",
+          ok: "Zurücksetzen", gefahr: true,
+        });
+        if (ok) { karte.bewertungZuruecksetzen(s.id); render(); }
+      } }, "Neue Prüfungssimulation starten"));
+  }
+
   /** Ganze Zahl von 1 bis 99 abfragen, null bei Abbruch oder Unsinn. */
   async function frageZahl(titel, vorgabe) {
     const t = await oeffneDialog({ titel, eingabe: String(vorgabe), hinweis: "Anzahl", ok: "Speichern", zahl: true });
@@ -347,14 +396,24 @@
     const { fertig, gesamt } = karte.fortschritt(s.id, { karte: kartenId });
     const heute = new Date();
     const titel = istPruefung ? "Prüfungsvorbereitung" : "Ausbildungsdiagrammkarte";
+    let info = `Stand: ${heute.toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten ` +
+      (istPruefung ? "erledigt" : "beherrscht");
+    if (istPruefung) {
+      const e = karte.pruefungsErgebnis(s.id);
+      const t = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch nicht fertig bewertet" }[e.status];
+      info += ` · Simulation: ${t} (${e.schwer} schwere, ${e.leicht} leichte Fehler, Grenze ${e.grenze})`;
+    }
     const bytes = PdfKarte.karteAlsPdf({
       titel: `${titel} – ${s.name}`,
-      info: `Stand: ${heute.toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten ` +
-        (istPruefung ? "erledigt" : "beherrscht"),
+      info,
       spalten: STUFEN.slice(1),
       abschnitte: karte.kategorien(kartenId).map((kat) => ({
         name: kat.name,
-        punkte: kat.punkte.map((p) => (p.art === "haken" || p.art === "zaehler")
+        spaltenName: kat.art === "ampel" ? "Bewertung" : "Stand",
+        punkte: kat.punkte.map((p) => p.art === "ampel"
+          ? { name: p.name, wert: karte.stufe(s.id, p.id) ? AMPEL[karte.stufe(s.id, p.id)] : "–",
+            farbe: ["", "gruen", "gelb", "rot"][karte.stufe(s.id, p.id)] }
+          : (p.art === "haken" || p.art === "zaehler")
           // Haken und Zähler: ein Text über alle Stufen-Spalten
           ? { name: p.name, wert: anzeige(s, p).text.replace(" / ", " von "), erledigt: karte.erledigt(s.id, p.id) }
           : { name: p.name, stufe: karte.stufe(s.id, p.id) }),

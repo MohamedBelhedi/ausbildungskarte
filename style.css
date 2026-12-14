@@ -10,6 +10,9 @@
   --s1: #e0951a;  /* besprochen */
   --s2: #2f7fd8;  /* geübt */
   --s3: #2f9e52;  /* beherrscht */
+  --a1: #2f9e52;  /* Ampel: ohne Fehler */
+  --a2: #e6b000;  /* Ampel: leichter Fehler */
+  --a3: #d64545;  /* Ampel: schwerer Fehler */
   --radius: 12px;
 }
 
@@ -137,7 +140,7 @@ button { font: inherit; cursor: pointer; }
   text-align: left; color: var(--text);
   box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
 }
-.punkt .name { flex: 1; line-height: 1.3; }
+.punkt .name { flex: 1; min-width: 0; line-height: 1.3; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
 .stufe {
   flex: none; min-width: 108px; padding: 9px 10px; border-radius: 9px;
   color: #fff; font-size: 14px; font-weight: 600; text-align: center;
@@ -148,6 +151,34 @@ button { font: inherit; cursor: pointer; }
   background: #e4e7ec; color: var(--text); font-size: 22px; font-weight: 600;
 }
 .zaehl-knopf:active { background: #cfd4dc; }
+
+/* Ampel-Bewertung */
+.ampel { flex: none; display: flex; gap: 5px; }
+.ampel-knopf {
+  width: 54px; height: 44px; border: 2px solid transparent; border-radius: 10px;
+  font-size: 13px; font-weight: 700; background: #eef0f3; color: var(--leise);
+}
+.ampel-knopf.a1 { border-color: #bfe3ca; }
+.ampel-knopf.a2 { border-color: #f1dc9a; }
+.ampel-knopf.a3 { border-color: #f0bcbc; }
+.ampel-knopf.an.a1 { background: var(--a1); border-color: var(--a1); color: #fff; }
+.ampel-knopf.an.a2 { background: var(--a2); border-color: var(--a2); color: #1d1d22; }
+.ampel-knopf.an.a3 { background: var(--a3); border-color: var(--a3); color: #fff; }
+.punkt.bewertet-1 { box-shadow: inset 4px 0 0 var(--a1), 0 1px 2px rgba(0, 0, 0, .06); }
+.punkt.bewertet-2 { box-shadow: inset 4px 0 0 var(--a2), 0 1px 2px rgba(0, 0, 0, .06); }
+.punkt.bewertet-3 { box-shadow: inset 4px 0 0 var(--a3), 0 1px 2px rgba(0, 0, 0, .06); }
+
+/* Ergebnis der Prüfungssimulation */
+.ergebnis { margin: 0 0 14px; padding: 14px 16px 6px; border-radius: var(--radius); background: #eceef2; }
+.ergebnis-kopf strong { display: block; font-size: 22px; }
+.ergebnis-kopf span { color: var(--leise); font-size: 15px; }
+.ergebnis-zahlen { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 15px; }
+.ergebnis-zahlen b { font-size: 18px; }
+.ergebnis-bestanden { background: #dff1e5; }
+.ergebnis-bestanden strong { color: #1d6b37; }
+.ergebnis-nicht_bestanden { background: #fbe1e1; }
+.ergebnis-nicht_bestanden strong { color: #a62b2b; }
+.ergebnis .link { padding-left: 0; }
 .stufe-0 { background: var(--s0); }
 .stufe-1 { background: var(--s1); }
 .stufe-2 { background: var(--s2); }

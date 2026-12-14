@@ -16,8 +16,12 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
 - **Haken-Punkte** (z. B. Sehtest): Antippen schaltet zwischen *offen* und *erledigt*.
 - **Zähler** (Sonderfahrten): mit **−** und **+** zählen, z. B. „3 / 5“; grün, sobald die Anzahl erreicht ist.
   Die Anzahl lässt sich unter *Bearbeiten → Ziel* ändern.
-- Sind alle Punkte der Prüfungskarte erledigt, zeigt die App **„bereit für die Prüfung“**,
-  die Schülerliste **„Prüfungsreif“**.
+- **Ampel** (Prüfungssimulation, Fahraufgaben und Fahrkompetenzen): pro Punkt **OK** (grün), **leicht** (gelb,
+  leichter Fehler) oder **schwer** (rot, schwerer Fehler) antippen; nochmal tippen entfernt die Bewertung.
+  Oben rechnet die App mit: **ein schwerer Fehler = nicht bestanden**, ab der **Fehlergrenze** leichter Fehler
+  (Standard: ab 4) ebenfalls; sind alle Punkte bewertet und keine Grenze überschritten = **bestanden**.
+  Die Fehlergrenze lässt sich unter *Bearbeiten* ändern. *Neue Prüfungssimulation starten* setzt die Ampel zurück.
+- **Prüfungsreif** (Schülerliste und Karte): alle Voraussetzungen und Sonderfahrten erledigt **und** Simulation bestanden.
 - **+ Punkt zu …**: eigene Punkte eintragen, z. B. unter *Besonderheiten der Stadt*.
 - **Bearbeiten** (oben rechts): Punkte und Kategorien umbenennen oder löschen, neue Kategorie anlegen,
   Schüler umbenennen oder löschen.
@@ -45,9 +49,9 @@ Punkte und Kategorien gelten für **alle** Schüler – eine Besonderheit der St
 
 - **Voraussetzungen** (Haken): Sehtest, Erste-Hilfe-Kurs, Antrag bei der Führerscheinstelle, Theorieprüfung bestanden
 - **Sonderfahrten** (Zähler, je 45 Minuten, Klasse B): Überlandfahrt 5, Autobahnfahrt 4, Fahrt bei Dämmerung/Dunkelheit 3
-- **Fahraufgaben der Prüfung:** Abfahrtkontrolle, Ein- und Ausfahren (Autobahn/Kraftfahrstraße), Fahrstreifenwechsel,
+- **Fahraufgaben der Prüfung** (Ampel): Abfahrtkontrolle, Ein- und Ausfahren (Autobahn/Kraftfahrstraße), Fahrstreifenwechsel,
   Vorbeifahren und Überholen, Kreuzungen/Einmündungen/Kreisverkehre, Kurven, Annäherung an Fußgängerüberwege und Haltestellen
-- **Fahrkompetenzen:** Verkehrsbeobachtung, Fahrzeugpositionierung, Geschwindigkeitsanpassung, Kommunikation,
+- **Fahrkompetenzen** (Ampel): Verkehrsbeobachtung, Fahrzeugpositionierung, Geschwindigkeitsanpassung, Kommunikation,
   Fahrzeugbedienung/umweltbewusste Fahrweise
 - **Prüfungssimulation** (Haken): simulierte Prüfungsfahrt bestanden
 
@@ -55,7 +59,8 @@ Bitte vor dem Einsatz mit den aktuellen Vorgaben (Fahrschüler-Ausbildungsordnun
 alle Punkte und Anzahlen sind in der App änderbar.
 
 Die Vorgaben stehen in `karte.js` (`STANDARD_KATEGORIEN`) und gelten für neue Installationen.
-Bestehende Daten aus der ersten Version werden beim Update automatisch übernommen und um die Prüfungskarte ergänzt.
+Bestehende Daten werden beim Update automatisch übernommen: Daten der ersten Version bekommen die Prüfungskarte dazu;
+bei der Umstellung auf die Ampel wird *beherrscht* zu **OK**, *geübt* zu **leicht**, *besprochen* zu „nicht bewertet“.
 
 ## Installieren (für die Fahrlehrer)
 

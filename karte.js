@@ -1,9 +1,10 @@
 /**
  * Datenmodell der Ausbildungsdiagrammkarte – ohne Oberfläche, damit es testbar ist.
  *
- * Gespeichertes Format (Version 2):
+ * Gespeichertes Format (Version 3):
  * {
- *   version: 2,
+ *   version: 3,
+ *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
  *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, punkte: [{ id, name, art, ziel? }] }],
  *   schueler:   [{ id, name, angelegt, stand: { <punktId>: Zahl } }]
  * }
@@ -15,12 +16,18 @@
  *   "stufen"  – offen → besprochen → geübt → beherrscht  (Wert 0..3)
  *   "haken"   – offen / erledigt                          (Wert 0..1)
  *   "zaehler" – Anzahl, erledigt ab „ziel“                 (z. B. Sonderfahrten 3 von 5)
+ *   "ampel"   – Prüfungsbewertung: 1 = ohne Fehler (grün), 2 = leichter Fehler (gelb),
+ *               3 = schwerer Fehler (rot), 0 = noch nicht bewertet
  */
 (function (global) {
   "use strict";
 
   const STUFEN = ["offen", "besprochen", "geübt", "beherrscht"];
   const BEHERRSCHT = STUFEN.length - 1;
+  const AMPEL = ["nicht bewertet", "ohne Fehler", "leichter Fehler", "schwerer Fehler"];
+  const GRUEN = 1, GELB = 2, ROT = 3;
+  // Annahme, in der App änderbar: ab 4 leichten Fehlern gilt die Simulation als nicht bestanden.
+  const STANDARD_FEHLERGRENZE = 4;
   const KARTEN = [
     { id: "ausbildung", name: "Ausbildung" },
     { id: "pruefung", name: "Prüfungsvorbereitung" },
@@ -56,7 +63,7 @@
         ["Autobahnfahrt", 4],
         ["Fahrt bei Dämmerung / Dunkelheit", 3],
       ]],
-      ["Fahraufgaben der Prüfung", "stufen", [
+      ["Fahraufgaben der Prüfung", "ampel", [
         "Abfahrtkontrolle / Fahrtvorbereitung",
         "Ein- und Ausfahren (Autobahn / Kraftfahrstraße)",
         "Fahrstreifenwechsel",
@@ -65,7 +72,7 @@
         "Kurven",
         "Annäherung an Fußgängerüberwege und Haltestellen",
       ]],
-      ["Fahrkompetenzen", "stufen", [
+      ["Fahrkompetenzen", "ampel", [
         "Verkehrsbeobachtung",
         "Fahrzeugpositionierung",
         "Geschwindigkeitsanpassung",
@@ -93,7 +100,8 @@
 
   function standardDaten() {
     return {
-      version: 2,
+      version: 3,
+      einstellungen: { fehlerGrenze: STANDARD_FEHLERGRENZE },
       kategorien: [...standardKategorien("ausbildung"), ...standardKategorien("pruefung")],
       schueler: [],
     };
@@ -125,6 +133,24 @@
       }
       d.version = 2;
     }
+    if (d.version < 3) {
+      // Prüfungskarte: Stufen werden zur Ampel-Bewertung.
+      // beherrscht → ohne Fehler (grün), geübt → leichter Fehler (gelb), besprochen → nicht bewertet
+      const umrechnung = { 1: 0, 2: GELB, 3: GRUEN };
+      for (const k of d.kategorien.filter((x) => x.karte === "pruefung" && (x.art || "stufen") === "stufen")) {
+        k.art = "ampel";
+        for (const p of k.punkte.filter((x) => (x.art || "stufen") === "stufen")) {
+          p.art = "ampel";
+          for (const s of d.schueler) {
+            const neu = umrechnung[s.stand[p.id]];
+            if (neu) s.stand[p.id] = neu; else delete s.stand[p.id];
+          }
+        }
+      }
+      d.version = 3;
+    }
+    d.einstellungen = d.einstellungen || {};
+    if (!Number.isInteger(d.einstellungen.fehlerGrenze)) d.einstellungen.fehlerGrenze = STANDARD_FEHLERGRENZE;
     return d;
   }
 
@@ -159,7 +185,7 @@
       return undefined;
     }
 
-    kategorieHinzufuegen(name, karte = "ausbildung", art = "stufen") {
+    kategorieHinzufuegen(name, karte = "ausbildung", art = karte === "pruefung" ? "ampel" : "stufen") {
       const k = { id: neueId(), name: name.trim(), karte, art, punkte: [] };
       this.daten.kategorien.push(k);
       this.speichern();
@@ -249,13 +275,20 @@
      * Antippen: Stufen  offen → besprochen → geübt → beherrscht → offen
      *           Haken   offen ↔ erledigt
      *           Zähler  +1
+     *           Ampel   nicht bewertet → grün → gelb → rot → nicht bewertet
      */
     stufeWeiter(schuelerId, punktId) {
       const art = (this.punkt(punktId) || {}).art || "stufen";
       const alt = this.stufe(schuelerId, punktId);
       const neu = art === "zaehler" ? alt + 1
         : art === "haken" ? (alt ? 0 : 1)
-          : (alt + 1) % STUFEN.length;
+          : (alt + 1) % (art === "ampel" ? AMPEL.length : STUFEN.length);
+      return this._setzen(schuelerId, punktId, neu);
+    }
+
+    /** Ampel direkt setzen; dieselbe Farbe nochmal = Bewertung entfernen. */
+    ampelSetzen(schuelerId, punktId, farbe) {
+      const neu = this.stufe(schuelerId, punktId) === farbe ? 0 : farbe;
       return this._setzen(schuelerId, punktId, neu);
     }
 
@@ -270,7 +303,53 @@
       if (!p) return false;
       if (p.art === "zaehler") return wert >= p.ziel;
       if (p.art === "haken") return wert >= 1;
+      if (p.art === "ampel") return wert === GRUEN;
       return wert === BEHERRSCHT;
+    }
+
+    // ---------- Prüfungsauswertung ----------
+
+    get fehlerGrenze() { return this.daten.einstellungen.fehlerGrenze; }
+
+    fehlerGrenzeSetzen(anzahl) {
+      this.daten.einstellungen.fehlerGrenze = Math.max(1, Math.round(Number(anzahl) || STANDARD_FEHLERGRENZE));
+      this.speichern();
+    }
+
+    _ampelPunkte() {
+      return this.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art === "ampel");
+    }
+
+    /**
+     * Fehler zählen und Ergebnis berechnen:
+     *   - ein schwerer Fehler           → nicht bestanden
+     *   - leichte Fehler ≥ Fehlergrenze → nicht bestanden
+     *   - sonst, solange etwas unbewertet ist → offen, wenn alles bewertet → bestanden
+     */
+    pruefungsErgebnis(schuelerId) {
+      const werte = this._ampelPunkte().map((p) => this.stufe(schuelerId, p.id));
+      const zaehle = (w) => werte.filter((x) => x === w).length;
+      const e = {
+        ohneFehler: zaehle(GRUEN), leicht: zaehle(GELB), schwer: zaehle(ROT),
+        offen: zaehle(0), gesamt: werte.length, grenze: this.fehlerGrenze,
+      };
+      e.status = e.schwer > 0 || e.leicht >= e.grenze ? "nicht_bestanden"
+        : e.offen > 0 || e.gesamt === 0 ? "offen" : "bestanden";
+      return e;
+    }
+
+    /** Prüfungsreif: alle Voraussetzungen und Sonderfahrten erledigt und die Simulation bestanden. */
+    pruefungsreif(schuelerId) {
+      const uebrige = this.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art !== "ampel");
+      return uebrige.every((p) => this.erledigt(schuelerId, p.id)) &&
+        this.pruefungsErgebnis(schuelerId).status === "bestanden";
+    }
+
+    /** Ampel-Bewertungen eines Schülers löschen, z. B. vor der nächsten Prüfungssimulation. */
+    bewertungZuruecksetzen(schuelerId) {
+      const s = this.schuelerById(schuelerId);
+      this._ampelPunkte().forEach((p) => { delete s.stand[p.id]; });
+      this.speichern();
     }
 
     /** { fertig, gesamt } für eine Kategorie (katId) oder eine ganze Karte ({ karte }) */
@@ -298,7 +377,7 @@
     }
   }
 
-  const api = { Karte, STUFEN, BEHERRSCHT, KARTEN, standardDaten, gueltig, migrieren };
+  const api = { Karte, STUFEN, BEHERRSCHT, AMPEL, GRUEN, GELB, ROT, KARTEN, standardDaten, gueltig, migrieren };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else global.Ausbildungskarte = api;
 })(typeof window !== "undefined" ? window : globalThis);

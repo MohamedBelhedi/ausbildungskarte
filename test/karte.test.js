@@ -1,7 +1,7 @@
 // Ausführen: node --test
 const test = require("node:test");
 const assert = require("node:assert");
-const { Karte, BEHERRSCHT } = require("../karte.js");
+const { Karte, BEHERRSCHT, GRUEN, GELB, ROT } = require("../karte.js");
 
 function neueKarte(start = null) {
   const speicher = { daten: start, laden() { return this.daten; }, speichern(d) { this.daten = JSON.parse(JSON.stringify(d)); } };
@@ -72,14 +72,17 @@ test("Fortschritt getrennt nach Karte", () => {
   assert.strictEqual(a.gesamt, 4 + 1 + 1 + 2);
   assert.strictEqual(p.gesamt, 4 + 3 + 7 + 5 + 1);
   // Alle Prüfungspunkte erledigen → prüfungsreif
+  assert.ok(!karte.pruefungsreif(s.id));
   for (const k of karte.kategorien("pruefung")) {
     for (const pt of k.punkte) {
-      const n = pt.art === "zaehler" ? pt.ziel : pt.art === "haken" ? 1 : BEHERRSCHT;
+      if (pt.art === "ampel") { karte.ampelSetzen(s.id, pt.id, GRUEN); continue; }
+      const n = pt.art === "zaehler" ? pt.ziel : 1;
       for (let i = 0; i < n; i++) karte.stufeWeiter(s.id, pt.id);
     }
   }
   const fertig = karte.fortschritt(s.id, { karte: "pruefung" });
   assert.strictEqual(fertig.fertig, fertig.gesamt);
+  assert.ok(karte.pruefungsreif(s.id));
   assert.strictEqual(karte.fortschritt(s.id, { karte: "ausbildung" }).fertig, 0);
 });
 
@@ -90,7 +93,9 @@ test("Neue Punkte übernehmen die Art der Kategorie", () => {
   assert.strictEqual(p.art, "zaehler");
   assert.strictEqual(p.ziel, 2);
   const neu = karte.kategorieHinzufuegen("Prüfungsstrecke", "pruefung");
-  assert.strictEqual(karte.punktHinzufuegen(neu.id, "Strecke Nord").art, "stufen");
+  assert.strictEqual(karte.punktHinzufuegen(neu.id, "Strecke Nord").art, "ampel");
+  const ausb = karte.kategorieHinzufuegen("Autobahn", "ausbildung");
+  assert.strictEqual(karte.punktHinzufuegen(ausb.id, "Auffahren").art, "stufen");
   assert.ok(namen(karte, "pruefung").includes("Prüfungsstrecke"));
   assert.ok(!namen(karte, "ausbildung").includes("Prüfungsstrecke"));
 });
@@ -127,7 +132,8 @@ const ALTE_DATEN = {
 
 test("Alte Daten werden übernommen und um die Prüfungskarte ergänzt", () => {
   const { karte, speicher } = neueKarte(JSON.parse(JSON.stringify(ALTE_DATEN)));
-  assert.strictEqual(karte.daten.version, 2);
+  assert.strictEqual(karte.daten.version, 3);
+  assert.ok(karte.kategorien("pruefung").some((k) => k.art === "ampel"));
   assert.deepStrictEqual(namen(karte, "ausbildung"), ["Grundaufgaben", "Besonderheiten der Stadt"]);
   assert.ok(karte.kategorien("pruefung").length >= 5);
   assert.strictEqual(karte.stufe("s1", "p1"), 3);
@@ -156,4 +162,68 @@ test("Export und Import, auch alter Sicherungen", () => {
 test("Kaputte gespeicherte Daten führen zu Standarddaten", () => {
   const { karte } = neueKarte({ kategorien: "kaputt" });
   assert.ok(karte.kategorien().length > 0);
+});
+
+test("Ampel: Fehler zählen und Ergebnis berechnen", () => {
+  const { karte } = neueKarte();
+  const s = karte.schuelerHinzufuegen("A");
+  const ampel = karte.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art === "ampel");
+  assert.strictEqual(ampel.length, 12);
+  let e = karte.pruefungsErgebnis(s.id);
+  assert.strictEqual(e.status, "offen");
+  assert.strictEqual(e.grenze, 4);
+
+  ampel.forEach((p) => karte.ampelSetzen(s.id, p.id, GRUEN));
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "bestanden");
+
+  // 3 leichte Fehler: noch bestanden, der 4. kippt es
+  for (const p of ampel.slice(0, 3)) karte.ampelSetzen(s.id, p.id, GELB);
+  e = karte.pruefungsErgebnis(s.id);
+  assert.deepStrictEqual([e.status, e.leicht, e.ohneFehler], ["bestanden", 3, 9]);
+  karte.ampelSetzen(s.id, ampel[3].id, GELB);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "nicht_bestanden");
+
+  // Grenze ändern
+  karte.fehlerGrenzeSetzen(6);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "bestanden");
+
+  // Ein schwerer Fehler: sofort nicht bestanden
+  karte.ampelSetzen(s.id, ampel[5].id, ROT);
+  e = karte.pruefungsErgebnis(s.id);
+  assert.deepStrictEqual([e.status, e.schwer], ["nicht_bestanden", 1]);
+
+  // Gleiche Farbe nochmal tippen = Bewertung entfernen
+  karte.ampelSetzen(s.id, ampel[5].id, ROT);
+  assert.strictEqual(karte.stufe(s.id, ampel[5].id), 0);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "offen");
+
+  // Neue Simulation: Bewertungen weg, Voraussetzungen bleiben
+  const sehtest = karte.kategorien("pruefung")[0].punkte[0];
+  karte.stufeWeiter(s.id, sehtest.id);
+  karte.bewertungZuruecksetzen(s.id);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).offen, 12);
+  assert.ok(karte.erledigt(s.id, sehtest.id));
+});
+
+test("Daten der Version 2: Prüfungs-Stufen werden zur Ampel", () => {
+  const { karte: v2 } = neueKarte();
+  v2.daten.version = 2;
+  delete v2.daten.einstellungen;
+  const pr = v2.daten.kategorien.filter((k) => k.karte === "pruefung" && k.art === "ampel");
+  pr.forEach((k) => { k.art = "stufen"; k.punkte.forEach((p) => { p.art = "stufen"; }); });
+  const s = v2.schuelerHinzufuegen("Zadoo");
+  const [p1, p2, p3] = pr[0].punkte;
+  Object.assign(s.stand, { [p1.id]: 3, [p2.id]: 2, [p3.id]: 1 }); // beherrscht, geübt, besprochen
+  const ausb = v2.kategorien("ausbildung")[0].punkte[0];
+  s.stand[ausb.id] = 2;
+
+  const { karte } = neueKarte(JSON.parse(JSON.stringify(v2.daten)));
+  assert.strictEqual(karte.daten.version, 3);
+  assert.strictEqual(karte.fehlerGrenze, 4);
+  assert.strictEqual(karte.punkt(p1.id).art, "ampel");
+  assert.strictEqual(karte.stufe(s.id, p1.id), GRUEN);
+  assert.strictEqual(karte.stufe(s.id, p2.id), GELB);
+  assert.strictEqual(karte.stufe(s.id, p3.id), 0);
+  assert.strictEqual(karte.stufe(s.id, ausb.id), 2); // Ausbildungskarte unverändert
+  assert.strictEqual(karte.punkt(ausb.id).art, "stufen");
 });
