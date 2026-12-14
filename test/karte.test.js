@@ -69,8 +69,8 @@ test("Fortschritt getrennt nach Karte", () => {
   const s = karte.schuelerHinzufuegen("A");
   const a = karte.fortschritt(s.id, { karte: "ausbildung" });
   const p = karte.fortschritt(s.id, { karte: "pruefung" });
-  assert.strictEqual(a.gesamt, 4 + 1 + 1 + 2);
-  assert.strictEqual(p.gesamt, 4 + 3 + 7 + 5 + 1);
+  assert.strictEqual(a.gesamt, 4 + 7 + 1 + 1 + 2 + 5 + 7 + 7);
+  assert.strictEqual(p.gesamt, 4 + 3 + 4 + 7 + 5 + 1);
   // Alle Prüfungspunkte erledigen → prüfungsreif
   assert.ok(!karte.pruefungsreif(s.id));
   for (const k of karte.kategorien("pruefung")) {
@@ -132,13 +132,15 @@ const ALTE_DATEN = {
 
 test("Alte Daten werden übernommen und um die Prüfungskarte ergänzt", () => {
   const { karte, speicher } = neueKarte(JSON.parse(JSON.stringify(ALTE_DATEN)));
-  assert.strictEqual(karte.daten.version, 3);
+  assert.strictEqual(karte.daten.version, 4);
   assert.ok(karte.kategorien("pruefung").some((k) => k.art === "ampel"));
-  assert.deepStrictEqual(namen(karte, "ausbildung"), ["Grundaufgaben", "Besonderheiten der Stadt"]);
+  // Neue Kategorien an passender Stelle ergänzt, eigene bleiben
+  assert.deepStrictEqual(namen(karte, "ausbildung"), ["Grundaufgaben", "Verkehrsbeobachtung", "Sonderfahrt Überland",
+    "Sonderfahrt Autobahn", "Sonderfahrt Dämmerung / Dunkelheit", "Besonderheiten der Stadt"]);
   assert.ok(karte.kategorien("pruefung").length >= 5);
   assert.strictEqual(karte.stufe("s1", "p1"), 3);
   assert.ok(karte.erledigt("s1", "p1"));
-  assert.deepStrictEqual(karte.fortschritt("s1", { karte: "ausbildung" }), { fertig: 1, gesamt: 2 });
+  assert.deepStrictEqual(karte.fortschritt("s1", { karte: "ausbildung" }), { fertig: 1, gesamt: 2 + 7 + 5 + 7 + 7 });
   // Nochmal laden: Prüfungskarte nicht doppelt
   karte.speichern();
   const zweite = new Karte(speicher);
@@ -168,7 +170,7 @@ test("Ampel: Fehler zählen und Ergebnis berechnen", () => {
   const { karte } = neueKarte();
   const s = karte.schuelerHinzufuegen("A");
   const ampel = karte.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art === "ampel");
-  assert.strictEqual(ampel.length, 12);
+  assert.strictEqual(ampel.length, 16);
   let e = karte.pruefungsErgebnis(s.id);
   assert.strictEqual(e.status, "offen");
   assert.strictEqual(e.grenze, 4);
@@ -179,7 +181,7 @@ test("Ampel: Fehler zählen und Ergebnis berechnen", () => {
   // 3 leichte Fehler: noch bestanden, der 4. kippt es
   for (const p of ampel.slice(0, 3)) karte.ampelSetzen(s.id, p.id, GELB);
   e = karte.pruefungsErgebnis(s.id);
-  assert.deepStrictEqual([e.status, e.leicht, e.ohneFehler], ["bestanden", 3, 9]);
+  assert.deepStrictEqual([e.status, e.leicht, e.ohneFehler], ["bestanden", 3, 13]);
   karte.ampelSetzen(s.id, ampel[3].id, GELB);
   assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "nicht_bestanden");
 
@@ -192,16 +194,17 @@ test("Ampel: Fehler zählen und Ergebnis berechnen", () => {
   e = karte.pruefungsErgebnis(s.id);
   assert.deepStrictEqual([e.status, e.schwer], ["nicht_bestanden", 1]);
 
-  // Gleiche Farbe nochmal tippen = Bewertung entfernen
+  // Gleiche Farbe nochmal tippen = Bewertung entfernen; nicht geprüfte Punkte zählen nicht mit
   karte.ampelSetzen(s.id, ampel[5].id, ROT);
   assert.strictEqual(karte.stufe(s.id, ampel[5].id), 0);
-  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "offen");
+  e = karte.pruefungsErgebnis(s.id);
+  assert.deepStrictEqual([e.status, e.offen], ["bestanden", 1]);
 
   // Neue Simulation: Bewertungen weg, Voraussetzungen bleiben
   const sehtest = karte.kategorien("pruefung")[0].punkte[0];
   karte.stufeWeiter(s.id, sehtest.id);
   karte.bewertungZuruecksetzen(s.id);
-  assert.strictEqual(karte.pruefungsErgebnis(s.id).offen, 12);
+  assert.deepStrictEqual([karte.pruefungsErgebnis(s.id).offen, karte.pruefungsErgebnis(s.id).status], [16, "offen"]);
   assert.ok(karte.erledigt(s.id, sehtest.id));
 });
 
@@ -218,7 +221,7 @@ test("Daten der Version 2: Prüfungs-Stufen werden zur Ampel", () => {
   s.stand[ausb.id] = 2;
 
   const { karte } = neueKarte(JSON.parse(JSON.stringify(v2.daten)));
-  assert.strictEqual(karte.daten.version, 3);
+  assert.strictEqual(karte.daten.version, 4);
   assert.strictEqual(karte.fehlerGrenze, 4);
   assert.strictEqual(karte.punkt(p1.id).art, "ampel");
   assert.strictEqual(karte.stufe(s.id, p1.id), GRUEN);
@@ -226,4 +229,73 @@ test("Daten der Version 2: Prüfungs-Stufen werden zur Ampel", () => {
   assert.strictEqual(karte.stufe(s.id, p3.id), 0);
   assert.strictEqual(karte.stufe(s.id, ausb.id), 2); // Ausbildungskarte unverändert
   assert.strictEqual(karte.punkt(ausb.id).art, "stufen");
+});
+
+test("Nicht gefahrene Punkte verhindern das Bestehen nicht", () => {
+  const { karte } = neueKarte();
+  const s = karte.schuelerHinzufuegen("A");
+  const fahraufgaben = karte.kategorien("pruefung").find((k) => k.name === "Fahraufgaben der Prüfung").punkte;
+  // Nur zwei Punkte gefahren, beide OK; Rest nicht geprüft
+  karte.ampelSetzen(s.id, fahraufgaben[0].id, GRUEN);
+  karte.ampelSetzen(s.id, fahraufgaben[2].id, GRUEN);
+  const e = karte.pruefungsErgebnis(s.id);
+  assert.strictEqual(e.status, "bestanden");
+  assert.strictEqual(e.offen, 14);
+});
+
+test("Vorfahrt & Lichtzeichen: ein Rot = durchgefallen", () => {
+  const { karte } = neueKarte();
+  const kat = karte.kategorien("pruefung").find((k) => k.name === "Vorfahrt & Lichtzeichen");
+  assert.strictEqual(kat.art, "ampel");
+  assert.ok(kat.hinweis.includes("nicht bestanden"));
+  assert.deepStrictEqual(kat.punkte.map((p) => p.name), ["Stoppschild (Halt! Vorfahrt gewähren)", "Rechts vor links",
+    "Vorfahrt gewähren / Vorfahrtstraße", "Rote Ampel"]);
+  for (const punkt of kat.punkte) {
+    const s = karte.schuelerHinzufuegen("A");
+    // alles andere fehlerfrei …
+    karte.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art === "ampel")
+      .forEach((p) => karte.ampelSetzen(s.id, p.id, GRUEN));
+    assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "bestanden");
+    // … ein Rot in Vorfahrt & Lichtzeichen → durchgefallen
+    karte.ampelSetzen(s.id, punkt.id, ROT);
+    assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "nicht_bestanden", punkt.name);
+    assert.ok(!karte.pruefungsreif(s.id));
+  }
+});
+
+test("Ausbildungskarte: Verkehrsbeobachtung und Sonderfahrten mit Inhalten", () => {
+  const { karte } = neueKarte();
+  const punkte = (n) => karte.kategorien("ausbildung").find((k) => k.name === n).punkte.map((p) => p.name).join(" | ");
+  assert.match(punkte("Verkehrsbeobachtung"), /Spiegel.*Blinker.*Schulterblick/);
+  assert.match(punkte("Sonderfahrt Überland"), /Geschwindigkeitsanpassung.*Abstand/);
+  assert.match(punkte("Sonderfahrt Autobahn"), /Einfädeln.*Geschwindigkeitsanpassung.*Abstand.*Überholen.*Ausfädeln/);
+  assert.match(punkte("Sonderfahrt Dämmerung / Dunkelheit"), /Standlicht.*Abblendlicht.*Fernlicht.*Warnblinklicht/);
+  for (const k of karte.kategorien("ausbildung")) assert.strictEqual(k.art, "stufen");
+});
+
+test("Version 3 → 4: neue Kategorien ergänzt, nichts doppelt, Daten bleiben", () => {
+  const { karte: v3 } = neueKarte();
+  // Zustand wie Version 3 herstellen
+  const neu = ["Verkehrsbeobachtung", "Sonderfahrt Überland", "Sonderfahrt Autobahn", "Sonderfahrt Dämmerung / Dunkelheit", "Vorfahrt & Lichtzeichen"];
+  v3.daten.kategorien = v3.daten.kategorien.filter((k) => !neu.includes(k.name));
+  v3.daten.version = 3;
+  const s = v3.schuelerHinzufuegen("Zadoo");
+  const stadt = v3.kategorien("ausbildung").find((k) => k.name === "Besonderheiten der Stadt");
+  const eigen = v3.punktHinzufuegen(stadt.id, "Rechts vor links Päpinghausen");
+  v3.stufeWeiter(s.id, eigen.id);
+  const fa = v3.kategorien("pruefung").find((k) => k.name === "Fahraufgaben der Prüfung").punkte[0];
+  v3.ampelSetzen(s.id, fa.id, GELB);
+
+  const { karte, speicher } = neueKarte(JSON.parse(JSON.stringify(v3.daten)));
+  assert.strictEqual(karte.daten.version, 4);
+  assert.deepStrictEqual(namen(karte, "ausbildung"), ["Grundaufgaben", "Verkehrsbeobachtung", "Kreuzungen & Vorfahrt",
+    "Abbiegen", "Bahnübergänge", "Sonderfahrt Überland", "Sonderfahrt Autobahn", "Sonderfahrt Dämmerung / Dunkelheit",
+    "Besonderheiten der Stadt"]);
+  assert.deepStrictEqual(namen(karte, "pruefung"), ["Voraussetzungen", "Sonderfahrten (je 45 Minuten)",
+    "Vorfahrt & Lichtzeichen", "Fahraufgaben der Prüfung", "Fahrkompetenzen", "Prüfungssimulation"]);
+  assert.strictEqual(karte.stufe(s.id, eigen.id), 1);
+  assert.strictEqual(karte.stufe(s.id, fa.id), GELB);
+  // Erneut laden: nichts doppelt
+  karte.speichern();
+  assert.strictEqual(new Karte(speicher).kategorien().length, karte.kategorien().length);
 });

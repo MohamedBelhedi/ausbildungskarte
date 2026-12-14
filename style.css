@@ -132,6 +132,10 @@ button { font: inherit; cursor: pointer; }
 .kategorie-kopf { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; }
 .kategorie-kopf h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 .kategorie-kopf .zahl { color: var(--leise); font-size: 15px; }
+.kategorie-hinweis {
+  margin: -2px 2px 8px; padding: 8px 12px; border-radius: 10px;
+  background: #fbe1e1; color: #8f2424; font-size: 14px; line-height: 1.4;
+}
 
 .punkt {
   display: flex; align-items: center; gap: 10px; width: 100%;
@@ -155,7 +159,7 @@ button { font: inherit; cursor: pointer; }
 /* Ampel-Bewertung */
 .ampel { flex: none; display: flex; gap: 5px; }
 .ampel-knopf {
-  width: 54px; height: 44px; border: 2px solid transparent; border-radius: 10px;
+  width: 54px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 10px;
   font-size: 13px; font-weight: 700; background: #eef0f3; color: var(--leise);
 }
 .ampel-knopf.a1 { border-color: #bfe3ca; }

@@ -71,6 +71,7 @@
   /**
    * @param karte {
    *   titel, info,                       // Kopf
+   *   ergebnis?: { text, farbe: "gruen" | "rot" },   // hervorgehobene Zeile unter dem Kopf
    *   spalten: ["besprochen", ...],      // Stufen-Spalten
    *   abschnitte: [{ name, punkte: [{ name, stufe }      // stufe 0..spalten.length
    *                               | { name, wert, erledigt, farbe? }] }]  // Text über alle Spalten
@@ -97,8 +98,14 @@
 
     // Kopf
     for (const z of umbrechen(karte.titel, "fett", 17, innen)) { y -= 20; text(z, RAND, y, "fett", 17); }
-    y -= 16;
-    text(karte.info, RAND, y, "normal", 10, "0.35 0.35 0.35");
+    y -= 2;
+    for (const z of umbrechen(karte.info, "normal", 10, innen)) { y -= 14; text(z, RAND, y, "normal", 10, "0.35 0.35 0.35"); }
+    if (karte.ergebnis) {
+      // Ergebnis der Prüfungssimulation, farbig hervorgehoben
+      const farbe = { gruen: "0.11 0.45 0.22", rot: "0.65 0.15 0.15" }[karte.ergebnis.farbe] || "0.2 0.2 0.2";
+      y -= 4;
+      for (const z of umbrechen(karte.ergebnis.text, "fett", 11.5, innen)) { y -= 15; text(z, RAND, y, "fett", 11.5, farbe); }
+    }
     y -= 18;
 
     const tabellenKopf = (name, nurStand) => {

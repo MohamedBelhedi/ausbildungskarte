@@ -337,7 +337,9 @@
       punkte.push(el("p", { class: "punkt-leer" }, "Noch keine Punkte. Eigene Punkte hier eintragen:"));
     }
 
-    return el("section", { class: "kategorie" }, kopf, punkte,
+    return el("section", { class: "kategorie" }, kopf,
+      kat.hinweis && el("p", { class: "kategorie-hinweis" }, kat.hinweis),
+      punkte,
       el("button", { class: "link", onclick: async () => {
         const n = await frageText(`Neuer Punkt: ${kat.name}`,
           kat.karte === "pruefung" ? "z. B. Prüfungsstrecke abgefahren" : "z. B. Kreisverkehr am Bahnhof");
@@ -355,10 +357,12 @@
   /** Auswertung der Prüfungssimulation: Fehler zählen, bestanden oder nicht. */
   function ergebnisKasten(s) {
     const e = karte.pruefungsErgebnis(s.id);
-    const titel = { bestanden: "Bestanden", nicht_bestanden: "Nicht bestanden", offen: "Noch nicht fertig bewertet" }[e.status];
-    const grund = e.schwer > 0 ? "Schwerer Fehler"
-      : e.status === "nicht_bestanden" ? `${e.leicht} leichte Fehler – Grenze ist ${e.grenze}`
-        : e.status === "offen" ? `${e.offen} von ${e.gesamt} Punkten noch offen` : "Alle Punkte bewertet";
+    const titel = { bestanden: "Bestanden", nicht_bestanden: "Nicht bestanden", offen: "Noch keine Bewertung" }[e.status];
+    const nichtGeprueft = e.offen ? ` · ${e.offen} nicht geprüft` : "";
+    const grund = e.schwer > 0 ? `Schwerer Fehler${nichtGeprueft}`
+      : e.status === "nicht_bestanden" ? `${e.leicht} leichte Fehler – Grenze ist ${e.grenze}${nichtGeprueft}`
+        : e.status === "offen" ? "Punkte mit OK, leicht oder schwer bewerten. Nicht gefahrene Punkte einfach leer lassen."
+          : e.offen ? `${e.offen} Punkte nicht geprüft – zählen nicht mit` : "Alle Punkte bewertet";
     return el("div", { class: `ergebnis ergebnis-${e.status}` },
       el("div", { class: "ergebnis-kopf" },
         el("strong", {}, titel),
@@ -398,20 +402,26 @@
     const titel = istPruefung ? "Prüfungsvorbereitung" : "Ausbildungsdiagrammkarte";
     let info = `Stand: ${heute.toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten ` +
       (istPruefung ? "erledigt" : "beherrscht");
+    let ergebnis;
     if (istPruefung) {
       const e = karte.pruefungsErgebnis(s.id);
-      const t = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch nicht fertig bewertet" }[e.status];
-      info += ` · Simulation: ${t} (${e.schwer} schwere, ${e.leicht} leichte Fehler, Grenze ${e.grenze})`;
+      const t = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch nicht bewertet" }[e.status];
+      ergebnis = {
+        text: `Prüfungssimulation: ${t} – ${e.schwer} schwere, ${e.leicht} leichte Fehler (Grenze ${e.grenze})` +
+          (e.offen ? ` · ${e.offen} nicht geprüft` : ""),
+        farbe: { bestanden: "gruen", nicht_bestanden: "rot" }[e.status],
+      };
     }
     const bytes = PdfKarte.karteAlsPdf({
       titel: `${titel} – ${s.name}`,
       info,
+      ergebnis,
       spalten: STUFEN.slice(1),
       abschnitte: karte.kategorien(kartenId).map((kat) => ({
         name: kat.name,
         spaltenName: kat.art === "ampel" ? "Bewertung" : "Stand",
         punkte: kat.punkte.map((p) => p.art === "ampel"
-          ? { name: p.name, wert: karte.stufe(s.id, p.id) ? AMPEL[karte.stufe(s.id, p.id)] : "–",
+          ? { name: p.name, wert: AMPEL[karte.stufe(s.id, p.id)],
             farbe: ["", "gruen", "gelb", "rot"][karte.stufe(s.id, p.id)] }
           : (p.art === "haken" || p.art === "zaehler")
           // Haken und Zähler: ein Text über alle Stufen-Spalten

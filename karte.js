@@ -1,11 +1,11 @@
 /**
  * Datenmodell der Ausbildungsdiagrammkarte – ohne Oberfläche, damit es testbar ist.
  *
- * Gespeichertes Format (Version 3):
+ * Gespeichertes Format (Version 4):
  * {
- *   version: 3,
+ *   version: 4,
  *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
- *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, punkte: [{ id, name, art, ziel? }] }],
+ *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, art, ziel? }] }],
  *   schueler:   [{ id, name, angelegt, stand: { <punktId>: Zahl } }]
  * }
  *
@@ -24,7 +24,7 @@
 
   const STUFEN = ["offen", "besprochen", "geübt", "beherrscht"];
   const BEHERRSCHT = STUFEN.length - 1;
-  const AMPEL = ["nicht bewertet", "ohne Fehler", "leichter Fehler", "schwerer Fehler"];
+  const AMPEL = ["nicht geprüft", "ohne Fehler", "leichter Fehler", "schwerer Fehler"];
   const GRUEN = 1, GELB = 2, ROT = 3;
   // Annahme, in der App änderbar: ab 4 leichten Fehlern gilt die Simulation als nicht bestanden.
   const STANDARD_FEHLERGRENZE = 4;
@@ -33,7 +33,7 @@
     { id: "pruefung", name: "Prüfungsvorbereitung" },
   ];
 
-  // [Kategorie, Art der Punkte, Punkte] – ein Punkt ist ein Name oder [Name, Ziel] bei Zählern
+  // [Kategorie, Art der Punkte, Punkte, Hinweis?] – ein Punkt ist ein Name oder [Name, Ziel] bei Zählern
   const STANDARD_KATEGORIEN = {
     ausbildung: [
       ["Grundaufgaben", "stufen", [
@@ -42,11 +42,45 @@
         "Umkehren / Wenden",
         "Gefahrbremsung",
       ]],
+      ["Verkehrsbeobachtung", "stufen", [
+        "Innenspiegel und Außenspiegel",
+        "Blinker rechtzeitig setzen",
+        "Schulterblick",
+        "Toter Winkel",
+        "Reihenfolge: Spiegel – Blinker – Schulterblick",
+        "Blickführung / vorausschauend fahren",
+        "Rückspiegel vor dem Bremsen",
+      ]],
       ["Kreuzungen & Vorfahrt", "stufen", ["Rechts vor links"]],
       ["Abbiegen", "stufen", ["Doppeltes Abbiegen (zwei Fahrstreifen) an der Ampel"]],
       ["Bahnübergänge", "stufen", [
         "Bahnübergang mit Schranke / Lichtzeichen",
         "Bahnübergang ohne Schranke (Andreaskreuz)",
+      ]],
+      ["Sonderfahrt Überland", "stufen", [
+        "Geschwindigkeitsanpassung (Kurven, Ortseingang, Sicht)",
+        "Abstand halten",
+        "Kurven: Blickführung und Tempo",
+        "Überholen auf der Landstraße",
+        "Wild, landwirtschaftlicher Verkehr, Radfahrer",
+      ]],
+      ["Sonderfahrt Autobahn", "stufen", [
+        "Einfädeln (Beschleunigungsstreifen)",
+        "Geschwindigkeitsanpassung",
+        "Abstand halten",
+        "Fahrstreifenwechsel",
+        "Überholen",
+        "Ausfädeln (Verzögerungsstreifen)",
+        "Verhalten im Stau / Rettungsgasse",
+      ]],
+      ["Sonderfahrt Dämmerung / Dunkelheit", "stufen", [
+        "Standlicht",
+        "Abblendlicht",
+        "Fernlicht: auf- und abblenden",
+        "Warnblinklicht",
+        "Nebelscheinwerfer / Nebelschlussleuchte",
+        "Blendung durch Gegenverkehr",
+        "Sehen und gesehen werden (Geschwindigkeit an Sichtweite anpassen)",
       ]],
       // Leer: hier trägt der Fahrlehrer die Stellen seiner Stadt ein.
       ["Besonderheiten der Stadt", "stufen", []],
@@ -63,6 +97,12 @@
         ["Autobahnfahrt", 4],
         ["Fahrt bei Dämmerung / Dunkelheit", 3],
       ]],
+      ["Vorfahrt & Lichtzeichen", "ampel", [
+        "Stoppschild (Halt! Vorfahrt gewähren)",
+        "Rechts vor links",
+        "Vorfahrt gewähren / Vorfahrtstraße",
+        "Rote Ampel",
+      ], "Rot = Vorfahrt oder Rotlicht missachtet: Prüfung nicht bestanden."],
       ["Fahraufgaben der Prüfung", "ampel", [
         "Abfahrtkontrolle / Fahrtvorbereitung",
         "Ein- und Ausfahren (Autobahn / Kraftfahrstraße)",
@@ -83,15 +123,19 @@
     ],
   };
 
+  const NEU_IN_V4 = ["Verkehrsbeobachtung", "Sonderfahrt Überland", "Sonderfahrt Autobahn",
+    "Sonderfahrt Dämmerung / Dunkelheit", "Vorfahrt & Lichtzeichen"];
+
   const neueId = () =>
     Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   function standardKategorien(karte) {
-    return STANDARD_KATEGORIEN[karte].map(([name, art, punkte]) => ({
+    return STANDARD_KATEGORIEN[karte].map(([name, art, punkte, hinweis]) => ({
       id: neueId(),
       name,
       karte,
       art,
+      ...(hinweis ? { hinweis } : {}),
       punkte: punkte.map((p) => Array.isArray(p)
         ? { id: neueId(), name: p[0], art, ziel: p[1] }
         : { id: neueId(), name: p, art }),
@@ -100,7 +144,7 @@
 
   function standardDaten() {
     return {
-      version: 3,
+      version: 4,
       einstellungen: { fehlerGrenze: STANDARD_FEHLERGRENZE },
       kategorien: [...standardKategorien("ausbildung"), ...standardKategorien("pruefung")],
       schueler: [],
@@ -148,6 +192,24 @@
         }
       }
       d.version = 3;
+    }
+    if (d.version < 4) {
+      // Neue Standard-Kategorien ergänzen (nur wenn es keine gleichnamige gibt), an passender Stelle.
+      for (const karte of ["ausbildung", "pruefung"]) {
+        const reihenfolge = STANDARD_KATEGORIEN[karte].map((k) => k[0]);
+        for (const kat of standardKategorien(karte)) {
+          if (!NEU_IN_V4.includes(kat.name)) continue;
+          if (d.kategorien.some((k) => k.karte === karte && k.name === kat.name)) continue;
+          const danach = reihenfolge.slice(reihenfolge.indexOf(kat.name) + 1);
+          let pos = d.kategorien.findIndex((k) => k.karte === karte && danach.includes(k.name));
+          if (pos < 0) {
+            d.kategorien.forEach((k, i) => { if (k.karte === karte) pos = i + 1; });
+            if (pos < 0) pos = d.kategorien.length;
+          }
+          d.kategorien.splice(pos, 0, kat);
+        }
+      }
+      d.version = 4;
     }
     d.einstellungen = d.einstellungen || {};
     if (!Number.isInteger(d.einstellungen.fehlerGrenze)) d.einstellungen.fehlerGrenze = STANDARD_FEHLERGRENZE;
@@ -322,9 +384,11 @@
 
     /**
      * Fehler zählen und Ergebnis berechnen:
-     *   - ein schwerer Fehler           → nicht bestanden
-     *   - leichte Fehler ≥ Fehlergrenze → nicht bestanden
-     *   - sonst, solange etwas unbewertet ist → offen, wenn alles bewertet → bestanden
+     *   - ein schwerer Fehler (z. B. Stoppschild, rote Ampel) → nicht bestanden
+     *   - leichte Fehler ≥ Fehlergrenze                      → nicht bestanden
+     *   - sonst bestanden, sobald mindestens ein Punkt bewertet ist.
+     *     Nicht geprüfte Punkte (in der Fahrt nicht vorgekommen) zählen nicht mit.
+     *   - noch gar nichts bewertet → offen
      */
     pruefungsErgebnis(schuelerId) {
       const werte = this._ampelPunkte().map((p) => this.stufe(schuelerId, p.id));
@@ -334,7 +398,7 @@
         offen: zaehle(0), gesamt: werte.length, grenze: this.fehlerGrenze,
       };
       e.status = e.schwer > 0 || e.leicht >= e.grenze ? "nicht_bestanden"
-        : e.offen > 0 || e.gesamt === 0 ? "offen" : "bestanden";
+        : e.offen === e.gesamt ? "offen" : "bestanden";
       return e;
     }
 

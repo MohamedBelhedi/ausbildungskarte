@@ -18,8 +18,9 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
   Die Anzahl lässt sich unter *Bearbeiten → Ziel* ändern.
 - **Ampel** (Prüfungssimulation, Fahraufgaben und Fahrkompetenzen): pro Punkt **OK** (grün), **leicht** (gelb,
   leichter Fehler) oder **schwer** (rot, schwerer Fehler) antippen; nochmal tippen entfernt die Bewertung.
-  Oben rechnet die App mit: **ein schwerer Fehler = nicht bestanden**, ab der **Fehlergrenze** leichter Fehler
-  (Standard: ab 4) ebenfalls; sind alle Punkte bewertet und keine Grenze überschritten = **bestanden**.
+  Oben rechnet die App mit: **ein schwerer Fehler = nicht bestanden** (z. B. Stoppschild oder rote Ampel missachtet),
+  ab der **Fehlergrenze** leichter Fehler (Standard: ab 4) ebenfalls, sonst **bestanden**.
+  Punkte, die in der Fahrt nicht vorkamen, einfach leer lassen: Sie gelten als *nicht geprüft* und zählen nicht mit.
   Die Fehlergrenze lässt sich unter *Bearbeiten* ändern. *Neue Prüfungssimulation starten* setzt die Ampel zurück.
 - **Prüfungsreif** (Schülerliste und Karte): alle Voraussetzungen und Sonderfahrten erledigt **und** Simulation bestanden.
 - **+ Punkt zu …**: eigene Punkte eintragen, z. B. unter *Besonderheiten der Stadt*.
@@ -42,13 +43,21 @@ Punkte und Kategorien gelten für **alle** Schüler – eine Besonderheit der St
   Umkehren / Wenden, Gefahrbremsung
 - **Kreuzungen & Vorfahrt:** Rechts vor links
 - **Abbiegen:** Doppeltes Abbiegen (zwei Fahrstreifen) an der Ampel
+- **Verkehrsbeobachtung:** Innen- und Außenspiegel, Blinker rechtzeitig, Schulterblick, toter Winkel,
+  Reihenfolge Spiegel – Blinker – Schulterblick, Blickführung, Rückspiegel vor dem Bremsen
 - **Bahnübergänge** (eigene Kategorie, nicht Teil der Grundaufgaben)
+- **Sonderfahrt Überland:** Geschwindigkeitsanpassung, Abstand, Kurven, Überholen auf der Landstraße, Wild/Landwirtschaft/Radfahrer
+- **Sonderfahrt Autobahn:** Einfädeln, Geschwindigkeitsanpassung, Abstand, Fahrstreifenwechsel, Überholen, Ausfädeln, Stau/Rettungsgasse
+- **Sonderfahrt Dämmerung / Dunkelheit:** Standlicht, Abblendlicht, Fernlicht auf-/abblenden, Warnblinklicht,
+  Nebelscheinwerfer/Nebelschlussleuchte, Blendung, Sehen und gesehen werden
 - **Besonderheiten der Stadt:** leer – trägt der Fahrlehrer selbst ein
 
 **Prüfungsvorbereitung**
 
 - **Voraussetzungen** (Haken): Sehtest, Erste-Hilfe-Kurs, Antrag bei der Führerscheinstelle, Theorieprüfung bestanden
 - **Sonderfahrten** (Zähler, je 45 Minuten, Klasse B): Überlandfahrt 5, Autobahnfahrt 4, Fahrt bei Dämmerung/Dunkelheit 3
+- **Vorfahrt & Lichtzeichen** (Ampel): Stoppschild, Rechts vor links, Vorfahrt gewähren/Vorfahrtstraße, Rote Ampel –
+  **rot = durchgefallen**
 - **Fahraufgaben der Prüfung** (Ampel): Abfahrtkontrolle, Ein- und Ausfahren (Autobahn/Kraftfahrstraße), Fahrstreifenwechsel,
   Vorbeifahren und Überholen, Kreuzungen/Einmündungen/Kreisverkehre, Kurven, Annäherung an Fußgängerüberwege und Haltestellen
 - **Fahrkompetenzen** (Ampel): Verkehrsbeobachtung, Fahrzeugpositionierung, Geschwindigkeitsanpassung, Kommunikation,
@@ -60,7 +69,8 @@ alle Punkte und Anzahlen sind in der App änderbar.
 
 Die Vorgaben stehen in `karte.js` (`STANDARD_KATEGORIEN`) und gelten für neue Installationen.
 Bestehende Daten werden beim Update automatisch übernommen: Daten der ersten Version bekommen die Prüfungskarte dazu;
-bei der Umstellung auf die Ampel wird *beherrscht* zu **OK**, *geübt* zu **leicht**, *besprochen* zu „nicht bewertet“.
+bei der Umstellung auf die Ampel wird *beherrscht* zu **OK**, *geübt* zu **leicht**, *besprochen* zu „nicht geprüft“;
+neue Standard-Kategorien (z. B. Verkehrsbeobachtung, Sonderfahrten, Vorfahrt & Lichtzeichen) werden ergänzt, eigene bleiben.
 
 ## Installieren (für die Fahrlehrer)
 
