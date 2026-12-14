@@ -1,0 +1,198 @@
+:root {
+  --kopf: #1f456e;
+  --hintergrund: #f4f5f7;
+  --karte: #ffffff;
+  --text: #1d1d22;
+  --leise: #6b6f78;
+  --linie: #e2e4e9;
+  --rot: #c43c3c;
+  --s0: #8c8f96;  /* offen */
+  --s1: #e0951a;  /* besprochen */
+  --s2: #2f7fd8;  /* geübt */
+  --s3: #2f9e52;  /* beherrscht */
+  --radius: 12px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--hintergrund);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 17px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button { font: inherit; cursor: pointer; }
+
+/* ---------- Kopfzeile ---------- */
+
+.kopf {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+  background: var(--kopf); color: #fff;
+}
+.kopf h1 {
+  flex: 1; margin: 0; font-size: 19px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kopf button {
+  border: 0; border-radius: 8px; padding: 8px 12px;
+  background: rgba(255, 255, 255, .16); color: #fff; font-size: 15px;
+}
+.kopf button.aktiv { background: #fff; color: var(--kopf); font-weight: 600; }
+
+.inhalt {
+  max-width: 720px; margin: 0 auto;
+  padding: 12px 12px calc(96px + env(safe-area-inset-bottom));
+}
+
+/* ---------- Allgemeine Knöpfe ---------- */
+
+.knopf {
+  border: 0; border-radius: var(--radius); padding: 14px 18px;
+  background: var(--kopf); color: #fff; font-weight: 600;
+}
+.knopf.grau { background: #dfe2e8; color: var(--text); }
+.knopf.rot { background: var(--rot); }
+.knopf.voll { width: 100%; }
+
+.leiste-unten {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--hintergrund) 30%);
+}
+.leiste-unten .knopf { display: block; width: 100%; max-width: 696px; margin: 0 auto; }
+
+.link {
+  border: 0; background: none; color: var(--kopf);
+  padding: 10px 4px; font-size: 15px; font-weight: 600;
+}
+
+/* ---------- Schülerliste ---------- */
+
+.schueler {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  margin-bottom: 8px; padding: 14px 16px;
+  border: 0; border-radius: var(--radius); background: var(--karte);
+  text-align: left; color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
+.schueler .name { flex: 1; font-weight: 600; }
+.schueler .zahl { color: var(--leise); font-size: 15px; white-space: nowrap; }
+
+.balken { height: 6px; border-radius: 3px; background: var(--linie); overflow: hidden; }
+.balken > span { display: block; height: 100%; background: var(--s3); }
+.schueler .balken { width: 70px; }
+
+.leer { color: var(--leise); text-align: center; padding: 32px 12px; line-height: 1.5; }
+
+.hinweis {
+  margin-bottom: 12px; padding: 12px 14px; border-radius: var(--radius);
+  background: #e6eef8; color: #1c3553; font-size: 15px; line-height: 1.45;
+}
+.hinweis button { float: right; margin: -4px -6px 0 8px; }
+
+.menue { margin-top: 24px; display: grid; gap: 8px; }
+
+/* ---------- Karte eines Schülers ---------- */
+
+.gesamt { margin: 4px 2px 12px; }
+.gesamt .zeile { display: flex; justify-content: space-between; font-size: 15px; color: var(--leise); margin-bottom: 6px; }
+
+.legende { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 2px 14px; font-size: 14px; color: var(--leise); }
+.legende span::before {
+  content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  margin-right: 5px; background: var(--farbe);
+}
+
+.kategorie { margin-bottom: 18px; }
+.kategorie-kopf { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; }
+.kategorie-kopf h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.kategorie-kopf .zahl { color: var(--leise); font-size: 15px; }
+
+.punkt {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 58px; margin-bottom: 6px; padding: 8px 8px 8px 14px;
+  border: 0; border-radius: var(--radius); background: var(--karte);
+  text-align: left; color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
+.punkt .name { flex: 1; line-height: 1.3; }
+.stufe {
+  flex: none; min-width: 108px; padding: 9px 10px; border-radius: 9px;
+  color: #fff; font-size: 14px; font-weight: 600; text-align: center;
+}
+.stufe-0 { background: var(--s0); }
+.stufe-1 { background: var(--s1); }
+.stufe-2 { background: var(--s2); }
+.stufe-3 { background: var(--s3); }
+
+.mini {
+  flex: none; border: 0; border-radius: 8px; padding: 8px 10px;
+  background: #e4e7ec; color: var(--text); font-size: 14px;
+}
+.mini.rot { background: #f6dede; color: var(--rot); }
+
+.punkt-leer { color: var(--leise); font-size: 15px; margin: 0 2px 6px; }
+
+/* ---------- PIN-Sperre ---------- */
+
+.sperre {
+  min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  padding: calc(40px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+  background: var(--kopf); color: #fff; text-align: center;
+}
+.sperre-symbol { width: 72px; height: 72px; border-radius: 18px; }
+.sperre h1 { margin: 16px 0 18px; font-size: 22px; }
+.pin-punkte { display: flex; gap: 14px; min-height: 18px; }
+.pin-punkte span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; }
+.pin-punkte span.voll { background: #fff; }
+.sperre-meldung { min-height: 44px; margin: 14px 0 6px; color: #ffd6d6; font-size: 15px; line-height: 1.4; }
+.tasten {
+  display: grid; grid-template-columns: repeat(3, 76px); gap: 16px 24px; margin-bottom: 18px;
+}
+.taste {
+  width: 76px; height: 76px; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .14); color: #fff; font-size: 28px;
+}
+.taste:active { background: rgba(255, 255, 255, .3); }
+.taste.klein { font-size: 16px; background: transparent; }
+.taste.ok { background: #fff; color: var(--kopf); font-weight: 700; }
+.sperre .link { color: #cfe0f5; }
+
+/* ---------- Dialog ---------- */
+
+dialog {
+  width: min(92vw, 420px); border: 0; border-radius: 16px; padding: 20px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+}
+dialog::backdrop { background: rgba(10, 20, 35, .45); }
+dialog h2 { margin: 0 0 8px; font-size: 19px; }
+dialog p { margin: 0 0 14px; color: var(--leise); line-height: 1.45; }
+dialog p:empty { display: none; }
+dialog input {
+  width: 100%; margin-bottom: 16px; padding: 12px 14px;
+  border: 1px solid #c9cdd5; border-radius: 10px; font: inherit;
+}
+dialog input[hidden], dialog button[hidden] { display: none; }
+.dialog-knoepfe { display: flex; gap: 10px; }
+.dialog-knoepfe .knopf { flex: 1; }
+
+/* ---------- Drucken / PDF ---------- */
+
+.druck { display: none; }
+
+@media print {
+  body { background: #fff; font-size: 11pt; }
+  #app > *:not(.druck) { display: none !important; }
+  .druck { display: block; }
+  .druck h1 { font-size: 16pt; margin: 0 0 4pt; }
+  .druck .info { color: #555; margin: 0 0 12pt; }
+  .druck table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 10pt; page-break-inside: avoid; }
+  .druck th, .druck td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; }
+  .druck th { background: #eee; }
+  .druck .k { width: 24mm; text-align: center; }
+}

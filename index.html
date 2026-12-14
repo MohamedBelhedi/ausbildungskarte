@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ausbildungsdiagrammkarte</title>
+  <meta name="description" content="Digitale Ausbildungsdiagrammkarte für Fahrlehrer – offline, zum Abhaken.">
+  <meta name="robots" content="noindex">
+  <!-- Sicherheitsregel: Die App darf nur Dateien vom eigenen Server laden und
+       keine Daten an fremde Server schicken. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#1f456e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <!-- iPhone: als App auf dem Home-Bildschirm -->
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Fahrkarte">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app" aria-live="polite"></main>
+
+  <!-- Wiederverwendbarer Dialog für Eingaben und Rückfragen -->
+  <dialog id="dialog">
+    <form method="dialog" id="dialog-form">
+      <h2 id="dialog-titel"></h2>
+      <p id="dialog-text"></p>
+      <input id="dialog-eingabe" type="text" autocomplete="off" maxlength="120">
+      <div class="dialog-knoepfe">
+        <button type="button" value="abbrechen" class="knopf grau" id="dialog-abbrechen">Abbrechen</button>
+        <button type="submit" value="ok" class="knopf" id="dialog-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="import-datei" accept="application/json,.json" hidden>
+
+  <script src="karte.js"></script>
+  <script src="pin.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

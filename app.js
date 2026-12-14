@@ -1,0 +1,541 @@
+/**
+ * Oberfläche der Ausbildungsdiagrammkarte.
+ * Zwei Ansichten über die Adresse: #/            → Schülerliste
+ *                                  #/s/<id>      → Karte eines Schülers
+ */
+(function () {
+  "use strict";
+
+  const { Karte, STUFEN, BEHERRSCHT } = window.Ausbildungskarte;
+  const SCHLUESSEL = "ausbildungskarte";
+  const SICHERUNG = "ausbildungskarte-letzte-sicherung";
+
+  const karte = new Karte({
+    laden() {
+      try { return JSON.parse(localStorage.getItem(SCHLUESSEL)); } catch (e) { return null; }
+    },
+    speichern(daten) {
+      try {
+        localStorage.setItem(SCHLUESSEL, JSON.stringify(daten));
+      } catch (e) {
+        alert("Speichern fehlgeschlagen: " + e.message);
+      }
+    },
+  });
+  karte.speichern();
+
+  // Browser bitten, die Daten nicht automatisch zu löschen.
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  const app = document.getElementById("app");
+  let bearbeiten = false;
+  let installEreignis = null;
+
+  // ---------- Hilfen ----------
+
+  /** Element bauen. Text wird immer als Text gesetzt (kein HTML). */
+  function el(tag, attrs, ...kinder) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (k === "class") e.className = v;
+      else if (k === "style") e.style.cssText = v;
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kind of kinder.flat()) {
+      if (kind == null || kind === false) continue;
+      e.append(kind instanceof Node ? kind : document.createTextNode(String(kind)));
+    }
+    return e;
+  }
+
+  const balken = (fertig, gesamt) =>
+    el("div", { class: "balken" },
+      el("span", { style: `width:${gesamt ? Math.round((fertig / gesamt) * 100) : 0}%` }));
+
+  const datum = (iso) => new Date(iso).toLocaleDateString("de-DE");
+
+  const istInstalliert = () =>
+    window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+  const istIOS = () =>
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  // ---------- Dialoge ----------
+
+  const dialog = document.getElementById("dialog");
+  const dTitel = document.getElementById("dialog-titel");
+  const dText = document.getElementById("dialog-text");
+  const dEingabe = document.getElementById("dialog-eingabe");
+  const dOk = document.getElementById("dialog-ok");
+  let dialogFertig = null;
+
+  document.getElementById("dialog-abbrechen").addEventListener("click", () => dialog.close("abbrechen"));
+  dialog.addEventListener("close", () => {
+    if (!dialogFertig) return;
+    const fertig = dialogFertig;
+    dialogFertig = null;
+    fertig(dialog.returnValue === "ok");
+  });
+
+  const dAbbrechen = document.getElementById("dialog-abbrechen");
+
+  function oeffneDialog({ titel, text = "", eingabe = null, hinweis = "", ok = "OK", gefahr = false,
+    pin = false, nurOk = false }) {
+    if (dialog.open) {
+      // Offenen Dialog sofort als „abgebrochen“ beenden, bevor der neue übernimmt.
+      const alt = dialogFertig;
+      dialogFertig = null;
+      dialog.close();
+      if (alt) alt(false);
+    }
+    dTitel.textContent = titel;
+    dEingabe.type = pin ? "password" : "text";
+    dEingabe.inputMode = pin ? "numeric" : "text";
+    dEingabe.maxLength = pin ? 8 : 120;
+    dAbbrechen.hidden = nurOk;
+    dText.textContent = text;
+    dEingabe.hidden = eingabe === null;
+    dEingabe.value = eingabe || "";
+    dEingabe.placeholder = hinweis;
+    dEingabe.required = eingabe !== null;
+    dOk.textContent = ok;
+    dOk.className = "knopf" + (gefahr ? " rot" : "");
+    dialog.returnValue = "";
+    return new Promise((resolve) => {
+      dialogFertig = (bestaetigt) => {
+        if (eingabe === null) resolve(bestaetigt);
+        else resolve(bestaetigt && dEingabe.value.trim() ? dEingabe.value.trim() : null);
+      };
+      dialog.showModal();
+      if (eingabe !== null) setTimeout(() => { dEingabe.focus(); dEingabe.select(); }, 50);
+    });
+  }
+
+  const zeigeHinweis = (titel, text) => oeffneDialog({ titel, text, nurOk: true });
+
+  const fragePin = (titel, text) =>
+    oeffneDialog({ titel, text, eingabe: "", hinweis: "4 bis 8 Ziffern", ok: "Weiter", pin: true });
+
+  const frageText = (titel, hinweis, vorgabe = "") =>
+    oeffneDialog({ titel, eingabe: vorgabe, hinweis, ok: "Speichern" });
+
+  const frageLoeschen = (text) =>
+    oeffneDialog({ titel: "Wirklich löschen?", text, ok: "Löschen", gefahr: true });
+
+  // ---------- Ansicht 1: Schülerliste ----------
+
+  function zeigeListe() {
+    const schueler = [...karte.schueler].sort((a, b) => a.name.localeCompare(b.name, "de"));
+    const kinder = [];
+
+    if (!istInstalliert() && !localStorage.getItem("hinweis-weg")) {
+      const text = istIOS()
+        ? "Tipp: In Safari unten auf „Teilen“ und dann „Zum Home-Bildschirm“ tippen – dann ist die Karte wie eine App installiert und funktioniert offline."
+        : "Tipp: Über das Browser-Menü „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen – dann funktioniert die Karte wie eine App, auch offline.";
+      kinder.push(el("div", { class: "hinweis" },
+        el("button", { class: "mini", "aria-label": "Hinweis schließen",
+          onclick: () => { localStorage.setItem("hinweis-weg", "1"); render(); } }, "OK"),
+        text,
+        installEreignis && el("div", { style: "margin-top:10px" },
+          el("button", { class: "knopf", onclick: installieren }, "Jetzt installieren"))));
+    }
+
+    if (!schueler.length) {
+      kinder.push(el("p", { class: "leer" },
+        "Noch keine Fahrschüler eingetragen.", el("br"),
+        "Unten auf „+ Fahrschüler“ tippen."));
+    }
+
+    for (const s of schueler) {
+      const { fertig, gesamt } = karte.fortschritt(s.id);
+      kinder.push(el("button", { class: "schueler", onclick: () => { location.hash = "#/s/" + s.id; } },
+        el("span", { class: "name" }, s.name),
+        balken(fertig, gesamt),
+        el("span", { class: "zahl" }, `${fertig}/${gesamt}`)));
+    }
+
+    const letzte = localStorage.getItem(SICHERUNG);
+    kinder.push(el("div", { class: "menue" },
+      el("button", { class: "knopf grau voll", onclick: sichern }, "Sicherung speichern"),
+      el("button", { class: "knopf grau voll", onclick: () => document.getElementById("import-datei").click() },
+        "Sicherung wiederherstellen"),
+      pinGespeichert()
+        ? [el("button", { class: "knopf grau voll", onclick: pinAendern }, "PIN ändern"),
+          el("button", { class: "knopf grau voll", onclick: pinAusschalten }, "PIN-Sperre ausschalten")]
+        : el("button", { class: "knopf grau voll", onclick: pinEinrichten }, "PIN-Sperre einrichten"),
+      el("p", { class: "leer", style: "padding:4px" },
+        letzte ? `Letzte Sicherung: ${datum(letzte)}` : "Noch keine Sicherung gespeichert.",
+        el("br"), "Alle Daten bleiben nur auf diesem Gerät.")));
+
+    app.replaceChildren(
+      el("header", { class: "kopf" }, el("h1", {}, "Ausbildungsdiagrammkarte")),
+      el("div", { class: "inhalt" }, kinder),
+      el("div", { class: "leiste-unten" },
+        el("button", { class: "knopf", onclick: neuerSchueler }, "+ Fahrschüler")));
+  }
+
+  async function neuerSchueler() {
+    const name = await frageText("Neuer Fahrschüler", "Vor- und Nachname");
+    if (!name) return;
+    const s = karte.schuelerHinzufuegen(name);
+    location.hash = "#/s/" + s.id;
+  }
+
+  // ---------- Ansicht 2: Karte eines Schülers ----------
+
+  function zeigeSchueler(id) {
+    const s = karte.schuelerById(id);
+    if (!s) { location.hash = "#/"; return; }
+    const { fertig, gesamt } = karte.fortschritt(id);
+
+    const inhalt = [
+      el("div", { class: "gesamt" },
+        el("div", { class: "zeile" },
+          el("span", {}, `${fertig} von ${gesamt} beherrscht`),
+          el("span", {}, `seit ${datum(s.angelegt)}`)),
+        balken(fertig, gesamt)),
+      el("div", { class: "legende" },
+        STUFEN.map((n, i) => el("span", { style: `--farbe:var(--s${i})` }, n))),
+    ];
+
+    for (const kat of karte.kategorien) inhalt.push(kategorieBlock(s, kat));
+
+    if (bearbeiten) {
+      inhalt.push(el("div", { class: "menue" },
+        el("button", { class: "knopf grau voll", onclick: async () => {
+          const n = await frageText("Neue Kategorie", "z. B. Autobahn, Überlandfahrt");
+          if (n) { karte.kategorieHinzufuegen(n); render(); }
+        } }, "+ Neue Kategorie"),
+        el("button", { class: "knopf grau voll", onclick: async () => {
+          const n = await frageText("Name ändern", "Vor- und Nachname", s.name);
+          if (n) { karte.schuelerUmbenennen(id, n); render(); }
+        } }, "Namen ändern"),
+        el("button", { class: "knopf rot voll", onclick: async () => {
+          if (await frageLoeschen(`Fahrschüler „${s.name}“ mit allen Einträgen löschen?`)) {
+            karte.schuelerLoeschen(id); bearbeiten = false; location.hash = "#/";
+          }
+        } }, "Fahrschüler löschen")));
+    } else {
+      inhalt.push(el("div", { class: "menue" },
+        el("button", { class: "knopf grau voll", onclick: () => window.print() },
+          "Drucken / als PDF speichern")));
+    }
+
+    app.replaceChildren(
+      el("header", { class: "kopf" },
+        el("button", { onclick: () => { bearbeiten = false; location.hash = "#/"; }, "aria-label": "Zurück zur Liste" }, "‹ Zurück"),
+        el("h1", {}, s.name),
+        el("button", { class: bearbeiten ? "aktiv" : "", onclick: () => { bearbeiten = !bearbeiten; render(); } },
+          bearbeiten ? "Fertig" : "Bearbeiten")),
+      el("div", { class: "inhalt" }, inhalt),
+      druckAnsicht(s));
+  }
+
+  function kategorieBlock(s, kat) {
+    const { fertig, gesamt } = karte.fortschritt(s.id, kat.id);
+    const kopf = el("div", { class: "kategorie-kopf" },
+      el("h2", {}, kat.name),
+      !bearbeiten && el("span", { class: "zahl" }, `${fertig}/${gesamt}`),
+      bearbeiten && el("button", { class: "mini", onclick: async () => {
+        const n = await frageText("Kategorie umbenennen", "Name", kat.name);
+        if (n) { karte.kategorieUmbenennen(kat.id, n); render(); }
+      } }, "Umbenennen"),
+      bearbeiten && el("button", { class: "mini rot", onclick: async () => {
+        if (await frageLoeschen(`Kategorie „${kat.name}“ mit allen Punkten für alle Schüler löschen?`)) {
+          karte.kategorieLoeschen(kat.id); render();
+        }
+      } }, "Löschen"));
+
+    const punkte = kat.punkte.map((p) => {
+      const stufe = karte.stufe(s.id, p.id);
+      if (bearbeiten) {
+        return el("div", { class: "punkt" },
+          el("span", { class: "name" }, p.name),
+          el("button", { class: "mini", onclick: async () => {
+            const n = await frageText("Punkt umbenennen", "Bezeichnung", p.name);
+            if (n) { karte.punktUmbenennen(kat.id, p.id, n); render(); }
+          } }, "Ändern"),
+          el("button", { class: "mini rot", onclick: async () => {
+            if (await frageLoeschen(`„${p.name}“ für alle Schüler löschen?`)) {
+              karte.punktLoeschen(kat.id, p.id); render();
+            }
+          } }, "Löschen"));
+      }
+      // Ganze Zeile antippen = nächste Stufe
+      return el("button", {
+        class: "punkt",
+        "aria-label": `${p.name}: ${STUFEN[stufe]}. Antippen für nächste Stufe.`,
+        onclick: () => { karte.stufeWeiter(s.id, p.id); render(); },
+      },
+        el("span", { class: "name" }, p.name),
+        el("span", { class: `stufe stufe-${stufe}` }, STUFEN[stufe]));
+    });
+
+    if (!kat.punkte.length) {
+      punkte.push(el("p", { class: "punkt-leer" }, "Noch keine Punkte. Eigene Stellen hier eintragen:"));
+    }
+
+    return el("section", { class: "kategorie" }, kopf, punkte,
+      el("button", { class: "link", onclick: async () => {
+        const n = await frageText(`Neuer Punkt: ${kat.name}`, "z. B. Kreisverkehr am Bahnhof");
+        if (n) { karte.punktHinzufuegen(kat.id, n); render(); }
+      } }, `+ Punkt zu „${kat.name}“`));
+  }
+
+  /** Papierähnliche Tabelle, nur beim Drucken sichtbar. */
+  function druckAnsicht(s) {
+    const { fertig, gesamt } = karte.fortschritt(s.id);
+    return el("div", { class: "druck" },
+      el("h1", {}, `Ausbildungsdiagrammkarte – ${s.name}`),
+      el("p", { class: "info" },
+        `Stand: ${new Date().toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten beherrscht`),
+      karte.kategorien.filter((k) => k.punkte.length).map((kat) =>
+        el("table", {},
+          el("thead", {}, el("tr", {},
+            el("th", {}, kat.name),
+            STUFEN.slice(1).map((n) => el("th", { class: "k" }, n)))),
+          el("tbody", {}, kat.punkte.map((p) => {
+            const stufe = karte.stufe(s.id, p.id);
+            return el("tr", {},
+              el("td", {}, p.name),
+              STUFEN.slice(1).map((_, i) => el("td", { class: "k" }, stufe >= i + 1 ? "X" : "")));
+          })))));
+  }
+
+  // ---------- Sicherung ----------
+
+  async function sichern() {
+    const name = `ausbildungskarte-${new Date().toISOString().slice(0, 10)}.json`;
+    const datei = new File([karte.exportieren()], name, { type: "application/json" });
+    try {
+      // Auf dem Handy: Teilen-Menü (z. B. in Dateien, Mail oder Cloud speichern)
+      if (navigator.canShare && navigator.canShare({ files: [datei] })) {
+        await navigator.share({ files: [datei], title: "Ausbildungskarte – Sicherung" });
+      } else {
+        const a = el("a", { href: URL.createObjectURL(datei), download: name });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+      localStorage.setItem(SICHERUNG, new Date().toISOString());
+      render();
+    } catch (e) {
+      if (e.name !== "AbortError") alert("Sicherung fehlgeschlagen: " + e.message);
+    }
+  }
+
+  document.getElementById("import-datei").addEventListener("change", async (ev) => {
+    const datei = ev.target.files[0];
+    ev.target.value = "";
+    if (!datei) return;
+    const ok = await oeffneDialog({
+      titel: "Sicherung wiederherstellen?",
+      text: `Alle Daten auf diesem Gerät werden durch „${datei.name}“ ersetzt.`,
+      ok: "Ersetzen", gefahr: true,
+    });
+    if (!ok) return;
+    try {
+      karte.importieren(await datei.text());
+      location.hash = "#/";
+      render();
+    } catch (e) {
+      alert(e.message);
+    }
+  });
+
+  // ---------- Installieren (Android/Chrome) ----------
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installEreignis = e;
+    render();
+  });
+
+  async function installieren() {
+    if (!installEreignis) return;
+    installEreignis.prompt();
+    await installEreignis.userChoice;
+    installEreignis = null;
+    render();
+  }
+
+  // ---------- PIN-Sperre ----------
+
+  const PIN = "ausbildungskarte-pin";
+  const FEHLER = "ausbildungskarte-pin-fehler";  // { anzahl, wartenBis } – übersteht Neuladen
+  const SPERREN_NACH_MS = 60000;                  // nach 1 Minute im Hintergrund wieder sperren
+
+  const pinGespeichert = () => {
+    try { return JSON.parse(localStorage.getItem(PIN)); } catch (e) { return null; }
+  };
+  const fehlerStand = () => {
+    try { return JSON.parse(localStorage.getItem(FEHLER)) || { anzahl: 0, wartenBis: 0 }; }
+    catch (e) { return { anzahl: 0, wartenBis: 0 }; }
+  };
+
+  let gesperrt = !!pinGespeichert();
+  let pinEingabe = "";
+  let sperrMeldung = "";
+  let pruefeGerade = false;
+  let verstecktSeit = 0;
+
+  function sperren() {
+    if (!pinGespeichert()) return;
+    gesperrt = true;
+    pinEingabe = "";
+    sperrMeldung = "";
+    if (dialog.open) dialog.close("abbrechen");  // offene Dialoge können Namen zeigen
+    render();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) verstecktSeit = Date.now();
+    else if (!gesperrt && verstecktSeit && Date.now() - verstecktSeit > SPERREN_NACH_MS) sperren();
+  });
+
+  function zeigeSperre() {
+    const ziffer = (z) => el("button", { class: "taste", onclick: () => tippe(z) }, z);
+    const punkte = Math.max(4, pinEingabe.length);
+    app.replaceChildren(el("div", { class: "sperre" },
+      el("img", { src: "icons/icon-192.png", alt: "", class: "sperre-symbol" }),
+      el("h1", {}, "PIN eingeben"),
+      el("div", { class: "pin-punkte", "aria-label": `${pinEingabe.length} Ziffern eingegeben` },
+        Array.from({ length: punkte }, (_, i) => el("span", { class: i < pinEingabe.length ? "voll" : "" }))),
+      el("p", { class: "sperre-meldung", role: "alert" }, sperrMeldung),
+      el("div", { class: "tasten" },
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(ziffer),
+        el("button", { class: "taste klein", onclick: () => tippe("zurueck"), "aria-label": "Letzte Ziffer löschen" }, "Löschen"),
+        ziffer("0"),
+        el("button", { class: "taste klein ok", onclick: () => tippe("ok") }, "OK")),
+      el("button", { class: "link", onclick: pinVergessen }, "PIN vergessen?")));
+  }
+
+  async function tippe(taste) {
+    if (pruefeGerade) return;
+    if (taste === "zurueck") pinEingabe = pinEingabe.slice(0, -1);
+    else if (taste === "ok") return entsperren();
+    else if (pinEingabe.length < 8) pinEingabe += taste;
+    sperrMeldung = "";
+    render();
+  }
+
+  async function entsperren() {
+    const fehler = fehlerStand();
+    const rest = fehler.wartenBis - Date.now();
+    if (rest > 0) {
+      pinEingabe = "";
+      sperrMeldung = `Zu viele Fehlversuche. Bitte ${Math.ceil(rest / 1000)} Sekunden warten.`;
+      return render();
+    }
+    pruefeGerade = true;
+    const richtig = await PinSperre.pinPruefen(pinEingabe, pinGespeichert());
+    pruefeGerade = false;
+    pinEingabe = "";
+    if (richtig) {
+      localStorage.removeItem(FEHLER);
+      gesperrt = false;
+      sperrMeldung = "";
+    } else {
+      const anzahl = fehler.anzahl + 1;
+      const warten = PinSperre.wartezeitMs(anzahl);
+      localStorage.setItem(FEHLER, JSON.stringify({ anzahl, wartenBis: Date.now() + warten }));
+      sperrMeldung = warten
+        ? `Falsche PIN. Bitte ${Math.round(warten / 1000)} Sekunden warten.`
+        : "Falsche PIN. Bitte noch einmal.";
+    }
+    render();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (!gesperrt || dialog.open) return;
+    if (/^\d$/.test(e.key)) tippe(e.key);
+    else if (e.key === "Backspace") tippe("zurueck");
+    else if (e.key === "Enter") tippe("ok");
+  });
+
+  async function pinVergessen() {
+    const ok = await oeffneDialog({
+      titel: "PIN vergessen?",
+      text: "Ohne PIN kommt niemand an die Daten – auch nicht der Hersteller. Du kannst alle Daten auf " +
+        "diesem Gerät löschen und neu beginnen. Danach kannst du eine Sicherungsdatei wiederherstellen.",
+      ok: "Alles löschen", gefahr: true,
+    });
+    if (!ok) return;
+    [SCHLUESSEL, PIN, FEHLER, SICHERUNG].forEach((k) => localStorage.removeItem(k));
+    location.replace(location.pathname);
+  }
+
+  /** Neue PIN zweimal abfragen und speichern. true bei Erfolg. */
+  async function neuePinFestlegen() {
+    const pin1 = await fragePin("Neue PIN festlegen",
+      "Ab jetzt fragt die App beim Öffnen nach dieser PIN. Ohne PIN kommt man nicht mehr an die Daten – gut merken!");
+    if (pin1 === null) return false;
+    if (!PinSperre.pinGueltig(pin1)) {
+      await zeigeHinweis("Ungültige PIN", "Die PIN muss aus 4 bis 8 Ziffern bestehen.");
+      return false;
+    }
+    const pin2 = await fragePin("PIN wiederholen", "Bitte dieselbe PIN noch einmal eingeben.");
+    if (pin2 === null) return false;
+    if (pin1 !== pin2) {
+      await zeigeHinweis("PINs stimmen nicht überein", "Bitte noch einmal versuchen.");
+      return false;
+    }
+    localStorage.setItem(PIN, JSON.stringify(await PinSperre.pinErstellen(pin1)));
+    localStorage.removeItem(FEHLER);
+    return true;
+  }
+
+  async function altePinBestaetigt() {
+    const pin = await fragePin("Aktuelle PIN", "Zur Sicherheit bitte die aktuelle PIN eingeben.");
+    if (pin === null) return false;
+    if (await PinSperre.pinPruefen(pin, pinGespeichert())) return true;
+    await zeigeHinweis("Falsche PIN", "Die PIN wurde nicht geändert.");
+    return false;
+  }
+
+  async function pinEinrichten() {
+    if (await neuePinFestlegen()) {
+      await zeigeHinweis("PIN-Sperre ist aktiv",
+        "Die App fragt beim Öffnen und nach einer Minute im Hintergrund nach der PIN.");
+      render();
+    }
+  }
+
+  async function pinAendern() {
+    if ((await altePinBestaetigt()) && (await neuePinFestlegen())) {
+      await zeigeHinweis("PIN geändert", "Ab jetzt gilt die neue PIN.");
+    }
+  }
+
+  async function pinAusschalten() {
+    if (!(await altePinBestaetigt())) return;
+    localStorage.removeItem(PIN);
+    localStorage.removeItem(FEHLER);
+    render();
+  }
+
+  // ---------- Steuerung ----------
+
+  let letzteAnsicht = null;
+
+  function render() {
+    if (gesperrt) { zeigeSperre(); letzteAnsicht = "sperre"; return; }
+    const treffer = location.hash.match(/^#\/s\/(.+)$/);
+    const ansicht = treffer ? "s:" + treffer[1] : "liste";
+    const scroll = ansicht === letzteAnsicht ? window.scrollY : 0;
+    if (treffer) zeigeSchueler(treffer[1]); else zeigeListe();
+    letzteAnsicht = ansicht;
+    window.scrollTo(0, scroll);
+  }
+
+  window.addEventListener("hashchange", render);
+  render();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+})();

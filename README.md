@@ -1,0 +1,76 @@
+# Ausbildungsdiagrammkarte für Fahrlehrer (Web-App / PWA)
+
+Digitale Ausbildungsdiagrammkarte zum Abhaken – läuft auf **iPhone und Android**, ohne App Store,
+ohne Mac und ohne Gebühren. Nach dem Installieren auf dem Home-Bildschirm funktioniert sie wie eine
+App und **auch offline**.
+
+| Schülerliste | Karte eines Schülers | PIN-Sperre |
+|---|---|---|
+| <img src="screenshots/liste.png" width="240"> | <img src="screenshots/karte.png" width="240"> | <img src="screenshots/sperre.png" width="240"> |
+
+## Bedienung
+
+- **Antippen** eines Punktes schaltet weiter: **offen → besprochen → geübt → beherrscht** (danach wieder offen).
+- **+ Punkt zu …**: eigene Punkte eintragen, z. B. unter *Besonderheiten der Stadt*.
+- **Bearbeiten** (oben rechts): Punkte und Kategorien umbenennen oder löschen, neue Kategorie anlegen,
+  Schüler umbenennen oder löschen.
+- **Drucken / als PDF speichern**: Karte des Schülers als Tabelle wie auf Papier.
+- **Sicherung speichern / wiederherstellen** (Startseite): alle Daten als Datei, z. B. für einen Handywechsel.
+- **PIN-Sperre** (Startseite, optional): 4–8 Ziffern. Die App fragt beim Öffnen und nach mehr als
+  einer Minute im Hintergrund danach. Ab dem 5. Fehlversuch muss man warten (30 s, dann länger).
+  *PIN vergessen?* löscht alle Daten auf dem Gerät – danach lässt sich eine Sicherungsdatei wiederherstellen.
+  Die PIN wird nicht gespeichert, nur ein Prüfwert (PBKDF2). Die Sperre schützt vor fremden Blicken,
+  verschlüsselt die Daten aber nicht.
+
+Punkte und Kategorien gelten für **alle** Schüler – eine Besonderheit der Stadt muss nur einmal eingetragen werden.
+
+## Vorgegebene Kategorien
+
+- **Grundaufgaben:** Seitlich einparken am Fahrbahnrand, Einparken in Querparklücke vorwärts,
+  Umkehren / Wenden, Gefahrbremsung
+- **Kreuzungen & Vorfahrt:** Rechts vor links
+- **Abbiegen:** Doppeltes Abbiegen (zwei Fahrstreifen) an der Ampel
+- **Bahnübergänge** (eigene Kategorie, nicht Teil der Grundaufgaben)
+- **Besonderheiten der Stadt:** leer – trägt der Fahrlehrer selbst ein
+
+Die Vorgaben stehen in `karte.js` (`STANDARD_KATEGORIEN`) und gelten für neue Installationen.
+
+## Installieren (für die Fahrlehrer)
+
+- **iPhone:** Link in **Safari** öffnen → *Teilen* → *Zum Home-Bildschirm*.
+- **Android:** Link in Chrome öffnen → *App installieren* (oder Menü → *Zum Startbildschirm hinzufügen*).
+
+## Datenschutz und Daten
+
+Alle Daten bleiben **nur auf dem Gerät** (`localStorage` im Browser), es gibt keinen Server und kein Konto.
+Der Server liefert nur die App-Dateien aus. Eine Sicherheitsregel (Content Security Policy in `index.html`)
+verbietet dem Browser zusätzlich, Daten an fremde Server zu schicken.
+Eine Sicherungsdatei verlässt das Gerät nur, wenn der Fahrlehrer sie selbst per Mail, Cloud o. Ä. teilt.
+Wichtig: Wird die App gelöscht oder werden die Browserdaten gelöscht, sind die Einträge weg –
+deshalb regelmäßig **Sicherung speichern**. Die Startseite zeigt das Datum der letzten Sicherung.
+
+## Dateien
+
+| Datei | Inhalt |
+|---|---|
+| `index.html` | Grundgerüst, Dialog |
+| `karte.js` | Datenmodell (ohne Oberfläche), auch in Node testbar |
+| `pin.js` | PIN prüfen und Prüfwert erzeugen (Web Crypto) |
+| `app.js` | Oberfläche, Sicherung, Drucken |
+| `style.css` | Aussehen inkl. Druckansicht |
+| `sw.js` | Service Worker für Offline-Betrieb |
+| `manifest.webmanifest`, `icons/` | Installierbarkeit, App-Symbol |
+| `test/` | Tests: `node --test` in diesem Ordner |
+
+Reines HTML/CSS/JavaScript, **kein Build-Schritt**. Lokal testen:
+
+```bash
+python3 -m http.server 8000     # dann http://localhost:8000/ öffnen
+```
+
+**Neue Version veröffentlichen:** in `sw.js` die Zahl in `CACHE` erhöhen (z. B. `ausbildungskarte-v2`),
+sonst sehen installierte Apps weiter die alte Version.
+
+## Veröffentlichen
+
+Läuft auf jedem Webserver mit HTTPS, z. B. kostenlos über **GitHub Pages** in einem eigenen Repository.
