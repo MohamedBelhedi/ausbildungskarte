@@ -125,6 +125,12 @@
   const frageLoeschen = (text) =>
     oeffneDialog({ titel: "Wirklich löschen?", text, ok: "Löschen", gefahr: true });
 
+  /** Impressum, Datenschutz und Quellcode – auf der Startseite und auf dem Sperrbildschirm erreichbar. */
+  const rechtlicheLinks = () => el("p", { class: "fuss" },
+    el("a", { href: "impressum.html" }, "Impressum"), " · ",
+    el("a", { href: "datenschutz.html" }, "Datenschutz"), " · ",
+    el("a", { href: "https://github.com/MohamedBelhedi/ausbildungskarte", rel: "noopener" }, "Open Source"));
+
   // ---------- Ansicht 1: Schülerliste ----------
 
   function zeigeListe() {
@@ -172,7 +178,8 @@
         : el("button", { class: "knopf grau voll", onclick: pinEinrichten }, "PIN-Sperre einrichten"),
       el("p", { class: "leer", style: "padding:4px" },
         letzte ? `Letzte Sicherung: ${datum(letzte)}` : "Noch keine Sicherung gespeichert.",
-        el("br"), "Alle Daten bleiben nur auf diesem Gerät.")));
+        el("br"), "Alle Daten bleiben nur auf diesem Gerät."),
+      rechtlicheLinks()));
 
     app.replaceChildren(
       el("header", { class: "kopf" }, el("h1", {}, "Ausbildungsdiagrammkarte")),
@@ -555,7 +562,8 @@
         el("button", { class: "taste klein", onclick: () => tippe("zurueck"), "aria-label": "Letzte Ziffer löschen" }, "Löschen"),
         ziffer("0"),
         el("button", { class: "taste klein ok", onclick: () => tippe("ok") }, "OK")),
-      el("button", { class: "link", onclick: pinVergessen }, "PIN vergessen?")));
+      el("button", { class: "link", onclick: pinVergessen }, "PIN vergessen?"),
+      rechtlicheLinks()));
   }
 
   async function tippe(taste) {
