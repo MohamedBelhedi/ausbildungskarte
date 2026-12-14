@@ -4,17 +4,24 @@ Digitale Ausbildungsdiagrammkarte zum Abhaken – läuft auf **iPhone und Androi
 ohne Mac und ohne Gebühren. Nach dem Installieren auf dem Home-Bildschirm funktioniert sie wie eine
 App und **auch offline**.
 
-| Schülerliste | Karte eines Schülers | PIN-Sperre |
-|---|---|---|
-| <img src="screenshots/liste.png" width="240"> | <img src="screenshots/karte.png" width="240"> | <img src="screenshots/sperre.png" width="240"> |
+| Schülerliste | Ausbildung | Prüfungsvorbereitung | PIN-Sperre |
+|---|---|---|---|
+| <img src="screenshots/liste.png" width="200"> | <img src="screenshots/karte.png" width="200"> | <img src="screenshots/pruefung.png" width="200"> | <img src="screenshots/sperre.png" width="200"> |
 
 ## Bedienung
 
+Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung** (Prüfungsvorbereitung).
+
 - **Antippen** eines Punktes schaltet weiter: **offen → besprochen → geübt → beherrscht** (danach wieder offen).
+- **Haken-Punkte** (z. B. Sehtest): Antippen schaltet zwischen *offen* und *erledigt*.
+- **Zähler** (Sonderfahrten): mit **−** und **+** zählen, z. B. „3 / 5“; grün, sobald die Anzahl erreicht ist.
+  Die Anzahl lässt sich unter *Bearbeiten → Ziel* ändern.
+- Sind alle Punkte der Prüfungskarte erledigt, zeigt die App **„bereit für die Prüfung“**,
+  die Schülerliste **„Prüfungsreif“**.
 - **+ Punkt zu …**: eigene Punkte eintragen, z. B. unter *Besonderheiten der Stadt*.
 - **Bearbeiten** (oben rechts): Punkte und Kategorien umbenennen oder löschen, neue Kategorie anlegen,
   Schüler umbenennen oder löschen.
-- **PDF erstellen**: Karte des Schülers als PDF-Tabelle wie auf Papier (mit Unterschriftszeile). Auf dem Handy
+- **PDF erstellen**: die gerade offene Karte des Schülers als PDF-Tabelle wie auf Papier (mit Unterschriftszeile). Auf dem Handy
   öffnet sich das Teilen-Menü (in Dateien sichern, Mail, WhatsApp, Drucken), am PC wird die Datei heruntergeladen.
 - **Sicherung speichern / wiederherstellen** (Startseite): alle Daten als Datei, z. B. für einen Handywechsel.
 - **PIN-Sperre** (Startseite, optional): 4–8 Ziffern. Die App fragt beim Öffnen und nach mehr als
@@ -34,7 +41,21 @@ Punkte und Kategorien gelten für **alle** Schüler – eine Besonderheit der St
 - **Bahnübergänge** (eigene Kategorie, nicht Teil der Grundaufgaben)
 - **Besonderheiten der Stadt:** leer – trägt der Fahrlehrer selbst ein
 
+**Prüfungsvorbereitung**
+
+- **Voraussetzungen** (Haken): Sehtest, Erste-Hilfe-Kurs, Antrag bei der Führerscheinstelle, Theorieprüfung bestanden
+- **Sonderfahrten** (Zähler, je 45 Minuten, Klasse B): Überlandfahrt 5, Autobahnfahrt 4, Fahrt bei Dämmerung/Dunkelheit 3
+- **Fahraufgaben der Prüfung:** Abfahrtkontrolle, Ein- und Ausfahren (Autobahn/Kraftfahrstraße), Fahrstreifenwechsel,
+  Vorbeifahren und Überholen, Kreuzungen/Einmündungen/Kreisverkehre, Kurven, Annäherung an Fußgängerüberwege und Haltestellen
+- **Fahrkompetenzen:** Verkehrsbeobachtung, Fahrzeugpositionierung, Geschwindigkeitsanpassung, Kommunikation,
+  Fahrzeugbedienung/umweltbewusste Fahrweise
+- **Prüfungssimulation** (Haken): simulierte Prüfungsfahrt bestanden
+
+Bitte vor dem Einsatz mit den aktuellen Vorgaben (Fahrschüler-Ausbildungsordnung, Prüfungsrichtlinie) abgleichen –
+alle Punkte und Anzahlen sind in der App änderbar.
+
 Die Vorgaben stehen in `karte.js` (`STANDARD_KATEGORIEN`) und gelten für neue Installationen.
+Bestehende Daten aus der ersten Version werden beim Update automatisch übernommen und um die Prüfungskarte ergänzt.
 
 ## Installieren (für die Fahrlehrer)
 

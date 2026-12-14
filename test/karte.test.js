@@ -8,33 +8,98 @@ function neueKarte(start = null) {
   return { karte: new Karte(speicher), speicher };
 }
 
-test("Standardkategorien sind vorhanden", () => {
+const namen = (karte, k) => karte.kategorien(k).map((x) => x.name);
+
+test("Standardkategorien beider Karten sind vorhanden", () => {
   const { karte } = neueKarte();
-  const namen = karte.kategorien.map((k) => k.name);
   for (const n of ["Grundaufgaben", "Kreuzungen & Vorfahrt", "Abbiegen", "Bahnübergänge", "Besonderheiten der Stadt"]) {
-    assert.ok(namen.includes(n), n);
+    assert.ok(namen(karte, "ausbildung").includes(n), n);
   }
-  assert.strictEqual(karte.kategorien[0].punkte.length, 4);
+  for (const n of ["Voraussetzungen", "Sonderfahrten (je 45 Minuten)", "Fahraufgaben der Prüfung", "Fahrkompetenzen", "Prüfungssimulation"]) {
+    assert.ok(namen(karte, "pruefung").includes(n), n);
+  }
+  assert.strictEqual(karte.kategorien("ausbildung")[0].punkte.length, 4);
+  const sonder = karte.kategorien("pruefung").find((k) => k.art === "zaehler");
+  assert.deepStrictEqual(sonder.punkte.map((p) => p.ziel), [5, 4, 3]);
 });
 
 test("Stufen weiterschalten und wieder laden", () => {
   const { karte, speicher } = neueKarte();
   const s = karte.schuelerHinzufuegen("  Lena  ");
   assert.strictEqual(s.name, "Lena");
-  const p = karte.kategorien[0].punkte[0].id;
+  const kat = karte.kategorien("ausbildung")[0];
+  const p = kat.punkte[0].id;
   for (let i = 0; i < BEHERRSCHT; i++) karte.stufeWeiter(s.id, p);
   const neu = new Karte(speicher);
   assert.strictEqual(neu.stufe(s.id, p), BEHERRSCHT);
-  assert.deepStrictEqual(neu.fortschritt(s.id, neu.kategorien[0].id), { fertig: 1, gesamt: 4 });
+  assert.deepStrictEqual(neu.fortschritt(s.id, kat.id), { fertig: 1, gesamt: 4 });
   karte.stufeWeiter(s.id, p);
   assert.strictEqual(karte.stufe(s.id, p), 0);
+});
+
+test("Haken: umschalten zwischen offen und erledigt", () => {
+  const { karte } = neueKarte();
+  const s = karte.schuelerHinzufuegen("A");
+  const sehtest = karte.kategorien("pruefung")[0].punkte[0];
+  assert.strictEqual(sehtest.art, "haken");
+  karte.stufeWeiter(s.id, sehtest.id);
+  assert.ok(karte.erledigt(s.id, sehtest.id));
+  karte.stufeWeiter(s.id, sehtest.id);
+  assert.ok(!karte.erledigt(s.id, sehtest.id));
+});
+
+test("Zähler: Sonderfahrten hoch- und runterzählen", () => {
+  const { karte } = neueKarte();
+  const s = karte.schuelerHinzufuegen("A");
+  const autobahn = karte.kategorien("pruefung").find((k) => k.art === "zaehler").punkte[1];
+  for (let i = 0; i < 3; i++) karte.stufeWeiter(s.id, autobahn.id);
+  assert.strictEqual(karte.stufe(s.id, autobahn.id), 3);
+  assert.ok(!karte.erledigt(s.id, autobahn.id));
+  karte.stufeWeiter(s.id, autobahn.id);
+  assert.ok(karte.erledigt(s.id, autobahn.id)); // 4 von 4
+  for (let i = 0; i < 6; i++) karte.zaehlerMinus(s.id, autobahn.id);
+  assert.strictEqual(karte.stufe(s.id, autobahn.id), 0); // nicht unter 0
+  karte.punktZielSetzen(autobahn.id, 2);
+  karte.stufeWeiter(s.id, autobahn.id); karte.stufeWeiter(s.id, autobahn.id);
+  assert.ok(karte.erledigt(s.id, autobahn.id));
+});
+
+test("Fortschritt getrennt nach Karte", () => {
+  const { karte } = neueKarte();
+  const s = karte.schuelerHinzufuegen("A");
+  const a = karte.fortschritt(s.id, { karte: "ausbildung" });
+  const p = karte.fortschritt(s.id, { karte: "pruefung" });
+  assert.strictEqual(a.gesamt, 4 + 1 + 1 + 2);
+  assert.strictEqual(p.gesamt, 4 + 3 + 7 + 5 + 1);
+  // Alle Prüfungspunkte erledigen → prüfungsreif
+  for (const k of karte.kategorien("pruefung")) {
+    for (const pt of k.punkte) {
+      const n = pt.art === "zaehler" ? pt.ziel : pt.art === "haken" ? 1 : BEHERRSCHT;
+      for (let i = 0; i < n; i++) karte.stufeWeiter(s.id, pt.id);
+    }
+  }
+  const fertig = karte.fortschritt(s.id, { karte: "pruefung" });
+  assert.strictEqual(fertig.fertig, fertig.gesamt);
+  assert.strictEqual(karte.fortschritt(s.id, { karte: "ausbildung" }).fertig, 0);
+});
+
+test("Neue Punkte übernehmen die Art der Kategorie", () => {
+  const { karte } = neueKarte();
+  const sonder = karte.kategorien("pruefung").find((k) => k.art === "zaehler");
+  const p = karte.punktHinzufuegen(sonder.id, "Nachtfahrt Autobahn", 2);
+  assert.strictEqual(p.art, "zaehler");
+  assert.strictEqual(p.ziel, 2);
+  const neu = karte.kategorieHinzufuegen("Prüfungsstrecke", "pruefung");
+  assert.strictEqual(karte.punktHinzufuegen(neu.id, "Strecke Nord").art, "stufen");
+  assert.ok(namen(karte, "pruefung").includes("Prüfungsstrecke"));
+  assert.ok(!namen(karte, "ausbildung").includes("Prüfungsstrecke"));
 });
 
 test("Besonderheit der Stadt gilt für alle Schüler und wird sauber gelöscht", () => {
   const { karte } = neueKarte();
   const a = karte.schuelerHinzufuegen("A");
   const b = karte.schuelerHinzufuegen("B");
-  const stadt = karte.kategorien.at(-1).id;
+  const stadt = karte.kategorien("ausbildung").at(-1).id;
   const p = karte.punktHinzufuegen(stadt, "Kreisel am Bahnhof");
   assert.deepStrictEqual(karte.fortschritt(a.id, stadt), { fertig: 0, gesamt: 1 });
   assert.deepStrictEqual(karte.fortschritt(b.id, stadt), { fertig: 0, gesamt: 1 });
@@ -46,25 +111,49 @@ test("Besonderheit der Stadt gilt für alle Schüler und wird sauber gelöscht",
 test("Kategorie löschen entfernt auch den Stand", () => {
   const { karte } = neueKarte();
   const s = karte.schuelerHinzufuegen("A");
-  const kat = karte.kategorien[0];
+  const kat = karte.kategorien("ausbildung")[0];
   karte.stufeWeiter(s.id, kat.punkte[0].id);
   karte.kategorieLoeschen(kat.id);
   assert.deepStrictEqual(karte.schuelerById(s.id).stand, {});
 });
 
-test("Export und Import", () => {
+// Daten im Format der ersten Version (vor der Prüfungskarte)
+const ALTE_DATEN = {
+  version: 1,
+  kategorien: [{ id: "k1", name: "Grundaufgaben", punkte: [{ id: "p1", name: "Gefahrbremsung" }] },
+    { id: "k2", name: "Besonderheiten der Stadt", punkte: [{ id: "p2", name: "Kreisel Nord" }] }],
+  schueler: [{ id: "s1", name: "Alt", stand: { p1: 3, p2: 1 } }],
+};
+
+test("Alte Daten werden übernommen und um die Prüfungskarte ergänzt", () => {
+  const { karte, speicher } = neueKarte(JSON.parse(JSON.stringify(ALTE_DATEN)));
+  assert.strictEqual(karte.daten.version, 2);
+  assert.deepStrictEqual(namen(karte, "ausbildung"), ["Grundaufgaben", "Besonderheiten der Stadt"]);
+  assert.ok(karte.kategorien("pruefung").length >= 5);
+  assert.strictEqual(karte.stufe("s1", "p1"), 3);
+  assert.ok(karte.erledigt("s1", "p1"));
+  assert.deepStrictEqual(karte.fortschritt("s1", { karte: "ausbildung" }), { fertig: 1, gesamt: 2 });
+  // Nochmal laden: Prüfungskarte nicht doppelt
+  karte.speichern();
+  const zweite = new Karte(speicher);
+  assert.strictEqual(zweite.kategorien("pruefung").length, karte.kategorien("pruefung").length);
+});
+
+test("Export und Import, auch alter Sicherungen", () => {
   const { karte } = neueKarte();
   karte.schuelerHinzufuegen("A");
-  const text = karte.exportieren();
   const { karte: zweite } = neueKarte();
-  zweite.importieren(text);
+  zweite.importieren(karte.exportieren());
   assert.strictEqual(zweite.schueler[0].name, "A");
+  zweite.importieren(JSON.stringify(ALTE_DATEN));
+  assert.strictEqual(zweite.schueler[0].name, "Alt");
+  assert.ok(zweite.kategorien("pruefung").length >= 5);
   assert.throws(() => zweite.importieren("kein json"), /keine gültige/);
   assert.throws(() => zweite.importieren('{"foo":1}'), /keine Sicherung/);
-  assert.strictEqual(zweite.schueler.length, 1); // unverändert nach Fehler
+  assert.strictEqual(zweite.schueler[0].name, "Alt"); // unverändert nach Fehler
 });
 
 test("Kaputte gespeicherte Daten führen zu Standarddaten", () => {
   const { karte } = neueKarte({ kategorien: "kaputt" });
-  assert.ok(karte.kategorien.length > 0);
+  assert.ok(karte.kategorien().length > 0);
 });

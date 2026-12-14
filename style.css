@@ -82,6 +82,8 @@ button { font: inherit; cursor: pointer; }
 }
 .schueler .name { flex: 1; font-weight: 600; }
 .schueler .zahl { color: var(--leise); font-size: 15px; white-space: nowrap; }
+.schueler small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--leise); }
+.schueler small.bereit { color: var(--s3); font-weight: 600; }
 
 .balken { height: 6px; border-radius: 3px; background: var(--linie); overflow: hidden; }
 .balken > span { display: block; height: 100%; background: var(--s3); }
@@ -98,6 +100,21 @@ button { font: inherit; cursor: pointer; }
 .menue { margin-top: 24px; display: grid; gap: 8px; }
 
 /* ---------- Karte eines Schülers ---------- */
+
+.reiter {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 14px; padding: 4px;
+  border-radius: var(--radius); background: #e2e5ea;
+}
+.reiter button {
+  border: 0; border-radius: 9px; padding: 10px; background: transparent;
+  color: var(--leise); font-weight: 600; font-size: 16px;
+}
+.reiter button.aktiv { background: var(--karte); color: var(--kopf); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+
+.bereit-hinweis {
+  margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius);
+  background: #dff1e5; color: #1d6b37; font-weight: 600;
+}
 
 .gesamt { margin: 4px 2px 12px; }
 .gesamt .zeile { display: flex; justify-content: space-between; font-size: 15px; color: var(--leise); margin-bottom: 6px; }
@@ -125,6 +142,12 @@ button { font: inherit; cursor: pointer; }
   flex: none; min-width: 108px; padding: 9px 10px; border-radius: 9px;
   color: #fff; font-size: 14px; font-weight: 600; text-align: center;
 }
+.stufe.schmal { min-width: 64px; }
+.zaehl-knopf {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 10px;
+  background: #e4e7ec; color: var(--text); font-size: 22px; font-weight: 600;
+}
+.zaehl-knopf:active { background: #cfd4dc; }
 .stufe-0 { background: var(--s0); }
 .stufe-1 { background: var(--s1); }
 .stufe-2 { background: var(--s2); }

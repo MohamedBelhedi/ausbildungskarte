@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const { Karte, STUFEN, BEHERRSCHT } = window.Ausbildungskarte;
+  const { Karte, STUFEN, KARTEN } = window.Ausbildungskarte;
   const SCHLUESSEL = "ausbildungskarte";
   const SICHERUNG = "ausbildungskarte-letzte-sicherung";
 
@@ -83,7 +83,7 @@
   const dAbbrechen = document.getElementById("dialog-abbrechen");
 
   function oeffneDialog({ titel, text = "", eingabe = null, hinweis = "", ok = "OK", gefahr = false,
-    pin = false, nurOk = false }) {
+    pin = false, zahl = false, nurOk = false }) {
     if (dialog.open) {
       // Offenen Dialog sofort als „abgebrochen“ beenden, bevor der neue übernimmt.
       const alt = dialogFertig;
@@ -93,8 +93,8 @@
     }
     dTitel.textContent = titel;
     dEingabe.type = pin ? "password" : "text";
-    dEingabe.inputMode = pin ? "numeric" : "text";
-    dEingabe.maxLength = pin ? 8 : 120;
+    dEingabe.inputMode = pin || zahl ? "numeric" : "text";
+    dEingabe.maxLength = pin ? 8 : zahl ? 2 : 120;
     dAbbrechen.hidden = nurOk;
     dText.textContent = text;
     dEingabe.hidden = eingabe === null;
@@ -150,9 +150,13 @@
     }
 
     for (const s of schueler) {
-      const { fertig, gesamt } = karte.fortschritt(s.id);
+      const { fertig, gesamt } = karte.fortschritt(s.id, { karte: "ausbildung" });
+      const pruefung = karte.fortschritt(s.id, { karte: "pruefung" });
+      const bereit = pruefung.gesamt > 0 && pruefung.fertig === pruefung.gesamt;
       kinder.push(el("button", { class: "schueler", onclick: () => { location.hash = "#/s/" + s.id; } },
-        el("span", { class: "name" }, s.name),
+        el("span", { class: "name" }, s.name,
+          el("small", { class: bereit ? "bereit" : "" },
+            bereit ? "Prüfungsreif" : `Prüfung ${pruefung.fertig}/${pruefung.gesamt}`)),
         balken(fertig, gesamt),
         el("span", { class: "zahl" }, `${fertig}/${gesamt}`)));
     }
@@ -186,28 +190,37 @@
 
   // ---------- Ansicht 2: Karte eines Schülers ----------
 
-  function zeigeSchueler(id) {
+  function zeigeSchueler(id, kartenId) {
     const s = karte.schuelerById(id);
     if (!s) { location.hash = "#/"; return; }
-    const { fertig, gesamt } = karte.fortschritt(id);
+    const istPruefung = kartenId === "pruefung";
+    const { fertig, gesamt } = karte.fortschritt(id, { karte: kartenId });
+    const bereit = istPruefung && gesamt > 0 && fertig === gesamt;
 
     const inhalt = [
+      el("div", { class: "reiter", role: "tablist" },
+        KARTEN.map((k) => el("button", {
+          role: "tab", "aria-selected": k.id === kartenId ? "true" : "false",
+          class: k.id === kartenId ? "aktiv" : "",
+          onclick: () => { location.hash = `#/s/${id}${k.id === "pruefung" ? "/pruefung" : ""}`; },
+        }, k.id === "pruefung" ? "Prüfung" : k.name))),
       el("div", { class: "gesamt" },
         el("div", { class: "zeile" },
-          el("span", {}, `${fertig} von ${gesamt} beherrscht`),
+          el("span", {}, `${fertig} von ${gesamt} ${istPruefung ? "erledigt" : "beherrscht"}`),
           el("span", {}, `seit ${datum(s.angelegt)}`)),
         balken(fertig, gesamt)),
+      bereit && el("div", { class: "bereit-hinweis" }, "Alle Punkte erledigt – bereit für die Prüfung."),
       el("div", { class: "legende" },
         STUFEN.map((n, i) => el("span", { style: `--farbe:var(--s${i})` }, n))),
     ];
 
-    for (const kat of karte.kategorien) inhalt.push(kategorieBlock(s, kat));
+    for (const kat of karte.kategorien(kartenId)) inhalt.push(kategorieBlock(s, kat));
 
     if (bearbeiten) {
       inhalt.push(el("div", { class: "menue" },
         el("button", { class: "knopf grau voll", onclick: async () => {
-          const n = await frageText("Neue Kategorie", "z. B. Autobahn, Überlandfahrt");
-          if (n) { karte.kategorieHinzufuegen(n); render(); }
+          const n = await frageText("Neue Kategorie", istPruefung ? "z. B. Prüfungsstrecke" : "z. B. Autobahn, Überlandfahrt");
+          if (n) { karte.kategorieHinzufuegen(n, kartenId); render(); }
         } }, "+ Neue Kategorie"),
         el("button", { class: "knopf grau voll", onclick: async () => {
           const n = await frageText("Name ändern", "Vor- und Nachname", s.name);
@@ -220,7 +233,7 @@
         } }, "Fahrschüler löschen")));
     } else {
       inhalt.push(el("div", { class: "menue" },
-        el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s) },
+        el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s, kartenId) },
           "PDF erstellen (teilen / drucken)")));
     }
 
@@ -231,6 +244,16 @@
         el("button", { class: bearbeiten ? "aktiv" : "", onclick: () => { bearbeiten = !bearbeiten; render(); } },
           bearbeiten ? "Fertig" : "Bearbeiten")),
       el("div", { class: "inhalt" }, inhalt));
+  }
+
+  /** Anzeige-Text und Farbe eines Punktes je nach Art */
+  function anzeige(s, p) {
+    const wert = karte.stufe(s.id, p.id);
+    if (p.art === "haken") return { text: wert ? "erledigt" : "offen", farbe: wert ? 3 : 0 };
+    if (p.art === "zaehler") {
+      return { text: `${wert} / ${p.ziel}`, farbe: wert >= p.ziel ? 3 : wert > 0 ? 2 : 0 };
+    }
+    return { text: STUFEN[wert], farbe: wert };
   }
 
   function kategorieBlock(s, kat) {
@@ -249,7 +272,7 @@
       } }, "Löschen"));
 
     const punkte = kat.punkte.map((p) => {
-      const stufe = karte.stufe(s.id, p.id);
+      const { text, farbe } = anzeige(s, p);
       if (bearbeiten) {
         return el("div", { class: "punkt" },
           el("span", { class: "name" }, p.name),
@@ -257,31 +280,60 @@
             const n = await frageText("Punkt umbenennen", "Bezeichnung", p.name);
             if (n) { karte.punktUmbenennen(kat.id, p.id, n); render(); }
           } }, "Ändern"),
+          p.art === "zaehler" && el("button", { class: "mini", onclick: async () => {
+            const z = await frageZahl(`Anzahl für „${p.name}“`, p.ziel);
+            if (z) { karte.punktZielSetzen(p.id, z); render(); }
+          } }, `Ziel ${p.ziel}`),
           el("button", { class: "mini rot", onclick: async () => {
             if (await frageLoeschen(`„${p.name}“ für alle Schüler löschen?`)) {
               karte.punktLoeschen(kat.id, p.id); render();
             }
           } }, "Löschen"));
       }
-      // Ganze Zeile antippen = nächste Stufe
+      if (p.art === "zaehler") {
+        // Zähler: eigene Knöpfe für − und +
+        return el("div", { class: "punkt" },
+          el("span", { class: "name" }, p.name),
+          el("span", { class: `stufe stufe-${farbe} schmal` }, text),
+          el("button", { class: "zaehl-knopf", "aria-label": `${p.name}: eine weniger`,
+            onclick: () => { karte.zaehlerMinus(s.id, p.id); render(); } }, "−"),
+          el("button", { class: "zaehl-knopf", "aria-label": `${p.name}: eine mehr`,
+            onclick: () => { karte.stufeWeiter(s.id, p.id); render(); } }, "+"));
+      }
+      // Ganze Zeile antippen = nächste Stufe bzw. Haken umschalten
       return el("button", {
         class: "punkt",
-        "aria-label": `${p.name}: ${STUFEN[stufe]}. Antippen für nächste Stufe.`,
+        "aria-label": `${p.name}: ${text}. Antippen zum Ändern.`,
         onclick: () => { karte.stufeWeiter(s.id, p.id); render(); },
       },
         el("span", { class: "name" }, p.name),
-        el("span", { class: `stufe stufe-${stufe}` }, STUFEN[stufe]));
+        el("span", { class: `stufe stufe-${farbe}` }, text));
     });
 
     if (!kat.punkte.length) {
-      punkte.push(el("p", { class: "punkt-leer" }, "Noch keine Punkte. Eigene Stellen hier eintragen:"));
+      punkte.push(el("p", { class: "punkt-leer" }, "Noch keine Punkte. Eigene Punkte hier eintragen:"));
     }
 
     return el("section", { class: "kategorie" }, kopf, punkte,
       el("button", { class: "link", onclick: async () => {
-        const n = await frageText(`Neuer Punkt: ${kat.name}`, "z. B. Kreisverkehr am Bahnhof");
-        if (n) { karte.punktHinzufuegen(kat.id, n); render(); }
+        const n = await frageText(`Neuer Punkt: ${kat.name}`,
+          kat.karte === "pruefung" ? "z. B. Prüfungsstrecke abgefahren" : "z. B. Kreisverkehr am Bahnhof");
+        if (!n) return;
+        let ziel;
+        if (kat.art === "zaehler") {
+          ziel = await frageZahl(`Anzahl für „${n}“`, 1);
+          if (!ziel) return;
+        }
+        karte.punktHinzufuegen(kat.id, n, ziel);
+        render();
       } }, `+ Punkt zu „${kat.name}“`));
+  }
+
+  /** Ganze Zahl von 1 bis 99 abfragen, null bei Abbruch oder Unsinn. */
+  async function frageZahl(titel, vorgabe) {
+    const t = await oeffneDialog({ titel, eingabe: String(vorgabe), hinweis: "Anzahl", ok: "Speichern", zahl: true });
+    const z = Number(t);
+    return Number.isInteger(z) && z >= 1 && z <= 99 ? z : null;
   }
 
   // ---------- PDF ----------
@@ -290,22 +342,28 @@
    * Erzeugt die Karte als PDF-Datei (pdf.js) und gibt sie weiter.
    * window.print() geht in installierten Web-Apps auf dem iPhone nicht – eine Datei überall.
    */
-  async function pdfErstellen(s) {
-    const { fertig, gesamt } = karte.fortschritt(s.id);
+  async function pdfErstellen(s, kartenId) {
+    const istPruefung = kartenId === "pruefung";
+    const { fertig, gesamt } = karte.fortschritt(s.id, { karte: kartenId });
     const heute = new Date();
+    const titel = istPruefung ? "Prüfungsvorbereitung" : "Ausbildungsdiagrammkarte";
     const bytes = PdfKarte.karteAlsPdf({
-      titel: `Ausbildungsdiagrammkarte – ${s.name}`,
-      info: `Stand: ${heute.toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten beherrscht`,
+      titel: `${titel} – ${s.name}`,
+      info: `Stand: ${heute.toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten ` +
+        (istPruefung ? "erledigt" : "beherrscht"),
       spalten: STUFEN.slice(1),
-      abschnitte: karte.kategorien.map((kat) => ({
+      abschnitte: karte.kategorien(kartenId).map((kat) => ({
         name: kat.name,
-        punkte: kat.punkte.map((p) => ({ name: p.name, stufe: karte.stufe(s.id, p.id) })),
+        punkte: kat.punkte.map((p) => (p.art === "haken" || p.art === "zaehler")
+          // Haken und Zähler: ein Text über alle Stufen-Spalten
+          ? { name: p.name, wert: anzeige(s, p).text.replace(" / ", " von "), erledigt: karte.erledigt(s.id, p.id) }
+          : { name: p.name, stufe: karte.stufe(s.id, p.id) }),
       })),
     });
-    const dateiname = `Ausbildungskarte_${dateinamenTeil(s.name)}_${heute.toISOString().slice(0, 10)}.pdf`;
+    const dateiname = `${istPruefung ? "Pruefungsvorbereitung" : "Ausbildungskarte"}_` +
+      `${dateinamenTeil(s.name)}_${heute.toISOString().slice(0, 10)}.pdf`;
     try {
-      await dateiWeitergeben(new File([bytes], dateiname, { type: "application/pdf" }),
-        `Ausbildungskarte – ${s.name}`);
+      await dateiWeitergeben(new File([bytes], dateiname, { type: "application/pdf" }), `${titel} – ${s.name}`);
     } catch (e) {
       if (e.name !== "AbortError") alert("PDF konnte nicht erstellt werden: " + e.message);
     }
@@ -541,10 +599,10 @@
 
   function render() {
     if (gesperrt) { zeigeSperre(); letzteAnsicht = "sperre"; return; }
-    const treffer = location.hash.match(/^#\/s\/(.+)$/);
-    const ansicht = treffer ? "s:" + treffer[1] : "liste";
+    const treffer = location.hash.match(/^#\/s\/([^/]+)(\/pruefung)?$/);
+    const ansicht = treffer ? "s:" + treffer[1] + (treffer[2] || "") : "liste";
     const scroll = ansicht === letzteAnsicht ? window.scrollY : 0;
-    if (treffer) zeigeSchueler(treffer[1]); else zeigeListe();
+    if (treffer) zeigeSchueler(treffer[1], treffer[2] ? "pruefung" : "ausbildung"); else zeigeListe();
     letzteAnsicht = ansicht;
     window.scrollTo(0, scroll);
   }
