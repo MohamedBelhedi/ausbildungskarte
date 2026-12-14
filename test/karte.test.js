@@ -1,4 +1,4 @@
-// Ausführen im Ordner fahrlehrer-app: node --test
+// Ausführen: node --test
 const test = require("node:test");
 const assert = require("node:assert");
 const { Karte, BEHERRSCHT } = require("../karte.js");

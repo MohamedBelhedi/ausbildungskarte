@@ -180,19 +180,3 @@ dialog input {
 dialog input[hidden], dialog button[hidden] { display: none; }
 .dialog-knoepfe { display: flex; gap: 10px; }
 .dialog-knoepfe .knopf { flex: 1; }
-
-/* ---------- Drucken / PDF ---------- */
-
-.druck { display: none; }
-
-@media print {
-  body { background: #fff; font-size: 11pt; }
-  #app > *:not(.druck) { display: none !important; }
-  .druck { display: block; }
-  .druck h1 { font-size: 16pt; margin: 0 0 4pt; }
-  .druck .info { color: #555; margin: 0 0 12pt; }
-  .druck table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 10pt; page-break-inside: avoid; }
-  .druck th, .druck td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; }
-  .druck th { background: #eee; }
-  .druck .k { width: 24mm; text-align: center; }
-}

@@ -14,7 +14,8 @@ App und **auch offline**.
 - **+ Punkt zu …**: eigene Punkte eintragen, z. B. unter *Besonderheiten der Stadt*.
 - **Bearbeiten** (oben rechts): Punkte und Kategorien umbenennen oder löschen, neue Kategorie anlegen,
   Schüler umbenennen oder löschen.
-- **Drucken / als PDF speichern**: Karte des Schülers als Tabelle wie auf Papier.
+- **PDF erstellen**: Karte des Schülers als PDF-Tabelle wie auf Papier (mit Unterschriftszeile). Auf dem Handy
+  öffnet sich das Teilen-Menü (in Dateien sichern, Mail, WhatsApp, Drucken), am PC wird die Datei heruntergeladen.
 - **Sicherung speichern / wiederherstellen** (Startseite): alle Daten als Datei, z. B. für einen Handywechsel.
 - **PIN-Sperre** (Startseite, optional): 4–8 Ziffern. Die App fragt beim Öffnen und nach mehr als
   einer Minute im Hintergrund danach. Ab dem 5. Fehlversuch muss man warten (30 s, dann länger).
@@ -56,8 +57,9 @@ deshalb regelmäßig **Sicherung speichern**. Die Startseite zeigt das Datum der
 | `index.html` | Grundgerüst, Dialog |
 | `karte.js` | Datenmodell (ohne Oberfläche), auch in Node testbar |
 | `pin.js` | PIN prüfen und Prüfwert erzeugen (Web Crypto) |
-| `app.js` | Oberfläche, Sicherung, Drucken |
-| `style.css` | Aussehen inkl. Druckansicht |
+| `pdf.js` | Erzeugt die PDF-Datei selbst, ohne Bibliothek (Helvetica, A4) |
+| `app.js` | Oberfläche, Sicherung, PDF, PIN-Sperre |
+| `style.css` | Aussehen |
 | `sw.js` | Service Worker für Offline-Betrieb |
 | `manifest.webmanifest`, `icons/` | Installierbarkeit, App-Symbol |
 | `test/` | Tests: `node --test` in diesem Ordner |

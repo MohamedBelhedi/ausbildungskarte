@@ -1,0 +1,187 @@
+/**
+ * Erzeugt die Ausbildungsdiagrammkarte als echte PDF-Datei – ohne Bibliothek und ohne Server.
+ *
+ * Warum selbst gebaut: In installierten Web-Apps auf dem iPhone funktioniert der Druckbefehl
+ * nicht. Eine fertige PDF-Datei lässt sich dagegen überall teilen, speichern und drucken.
+ *
+ * Verwendet die Standardschriften Helvetica/Helvetica-Bold, die jeder PDF-Betrachter kennt
+ * (Zeichensatz Windows-1252: deckt ä, ö, ü, ß und „…“ ab).
+ */
+(function (global) {
+  "use strict";
+
+  // Zeichenbreiten in 1/1000 der Schriftgröße, Index = Windows-1252-Code
+  const BREITEN = {
+    normal: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,761,556,0,222,556,333,1000,556,556,333,1000,667,333,1000,0,611,0,0,222,222,333,333,350,556,1000,333,1000,500,333,944,0,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500],
+    fett: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,761,556,0,278,556,500,1000,556,556,333,1000,667,333,1000,0,611,0,0,278,278,500,500,350,556,1000,333,1000,556,333,944,0,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556],
+  };
+
+  // Unicode → Windows-1252 für die Zeichen außerhalb von Latin-1
+  const CP1252 = {
+    "€": 0x80, "‚": 0x82, "„": 0x84, "…": 0x85, "‘": 0x91, "’": 0x92,
+    "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96, "—": 0x97,
+  };
+
+  function zuByte(zeichen) {
+    const c = zeichen.charCodeAt(0);
+    if ((c >= 32 && c < 127) || (c >= 0xa0 && c <= 0xff)) return c;
+    return CP1252[zeichen] || 63; // unbekannt → "?"
+  }
+
+  const textbreite = (text, schrift, groesse) =>
+    [...text].reduce((summe, z) => summe + BREITEN[schrift][zuByte(z)], 0) * groesse / 1000;
+
+  /** Text in Zeilen umbrechen, die höchstens "breite" Punkte breit sind. */
+  function umbrechen(text, schrift, groesse, breite) {
+    const zeilen = [];
+    let zeile = "";
+    for (const wort of String(text).split(/\s+/).filter(Boolean)) {
+      const probe = zeile ? zeile + " " + wort : wort;
+      if (textbreite(probe, schrift, groesse) <= breite) { zeile = probe; continue; }
+      if (zeile) zeilen.push(zeile);
+      // Einzelnes Wort zu lang: zeichenweise teilen
+      zeile = "";
+      for (const z of wort) {
+        if (textbreite(zeile + z, schrift, groesse) > breite && zeile) { zeilen.push(zeile); zeile = ""; }
+        zeile += z;
+      }
+    }
+    if (zeile || !zeilen.length) zeilen.push(zeile);
+    return zeilen;
+  }
+
+  // PDF-String: Windows-1252-Bytes, Klammern und Backslash maskiert
+  const pdfText = (text) =>
+    "(" + [...text].map((z) => {
+      const b = zuByte(z);
+      return b === 40 || b === 41 || b === 92 ? "\\" + String.fromCharCode(b) : String.fromCharCode(b);
+    }).join("") + ")";
+
+  const zahl = (n) => (Math.round(n * 100) / 100).toString();
+
+  // ---------- Seitenaufbau ----------
+
+  const SEITE = { breite: 595.28, hoehe: 841.89 }; // A4 in Punkt
+  const RAND = 42;
+  const GRAU = "0.93 0.93 0.93";
+  const LINIE = "0.6 0.6 0.6";
+
+  /**
+   * @param karte {
+   *   titel, info,                       // Kopf
+   *   spalten: ["besprochen", ...],      // Stufen-Spalten
+   *   abschnitte: [{ name, punkte: [{ name, stufe }] }]   // stufe 0..spalten.length
+   * }
+   * @returns Uint8Array mit der PDF-Datei
+   */
+  function karteAlsPdf(karte) {
+    const innen = SEITE.breite - 2 * RAND;
+    const spaltenBreite = 74;
+    const nameBreite = innen - spaltenBreite * karte.spalten.length;
+    const seiten = [];
+    let ops, y;
+
+    const neueSeite = () => { ops = []; seiten.push(ops); y = SEITE.hoehe - RAND; };
+    const text = (t, x, yy, schrift, groesse, farbe = "0 0 0") =>
+      ops.push(`BT ${farbe} rg /${schrift === "fett" ? "F2" : "F1"} ${groesse} Tf ${zahl(x)} ${zahl(yy)} Td ${pdfText(t)} Tj ET`);
+    const rechteck = (x, yy, b, h, fuellung) =>
+      ops.push(`${fuellung} rg ${LINIE} RG 0.6 w ${zahl(x)} ${zahl(yy)} ${zahl(b)} ${zahl(h)} re B`);
+    const mittig = (t, x, b, yy, schrift, groesse) =>
+      text(t, x + (b - textbreite(t, schrift, groesse)) / 2, yy, schrift, groesse);
+
+    neueSeite();
+
+    // Kopf
+    for (const z of umbrechen(karte.titel, "fett", 17, innen)) { y -= 20; text(z, RAND, y, "fett", 17); }
+    y -= 16;
+    text(karte.info, RAND, y, "normal", 10, "0.35 0.35 0.35");
+    y -= 18;
+
+    const tabellenKopf = (name) => {
+      const h = 22;
+      y -= h;
+      rechteck(RAND, y, nameBreite, h, GRAU);
+      text(name, RAND + 6, y + 7, "fett", 10.5);
+      karte.spalten.forEach((s, i) => {
+        const x = RAND + nameBreite + i * spaltenBreite;
+        rechteck(x, y, spaltenBreite, h, GRAU);
+        mittig(s, x, spaltenBreite, y + 7.5, "fett", 9);
+      });
+    };
+
+    for (const abschnitt of karte.abschnitte) {
+      if (!abschnitt.punkte.length) continue;
+      // Überschrift nicht allein unten auf der Seite stehen lassen
+      if (y - 22 - 26 < RAND + 20) neueSeite();
+      tabellenKopf(abschnitt.name);
+
+      for (const punkt of abschnitt.punkte) {
+        const zeilen = umbrechen(punkt.name, "normal", 10, nameBreite - 12);
+        const h = Math.max(22, zeilen.length * 12.5 + 9);
+        if (y - h < RAND + 20) { neueSeite(); tabellenKopf(abschnitt.name + " (Fortsetzung)"); }
+        y -= h;
+        rechteck(RAND, y, nameBreite, h, "1 1 1");
+        zeilen.forEach((z, i) => text(z, RAND + 6, y + h - 14.5 - i * 12.5, "normal", 10));
+        karte.spalten.forEach((_, i) => {
+          const x = RAND + nameBreite + i * spaltenBreite;
+          const erreicht = punkt.stufe >= i + 1;
+          rechteck(x, y, spaltenBreite, h, erreicht ? "0.86 0.94 0.88" : "1 1 1");
+          if (erreicht) mittig("X", x, spaltenBreite, y + h / 2 - 4, "fett", 12);
+        });
+      }
+      y -= 14;
+    }
+
+    // Unterschriftenzeile
+    if (y - 50 < RAND + 20) neueSeite();
+    y -= 40;
+    ops.push(`${LINIE} RG 0.6 w ${RAND} ${zahl(y)} m ${RAND + 220} ${zahl(y)} l S`);
+    text("Unterschrift Fahrlehrer/in", RAND, y - 12, "normal", 9, "0.35 0.35 0.35");
+
+    // Seitenzahlen
+    seiten.forEach((s, i) => {
+      ops = s;
+      const t = `Seite ${i + 1} von ${seiten.length}`;
+      text(t, SEITE.breite - RAND - textbreite(t, "normal", 9), RAND - 18, "normal", 9, "0.45 0.45 0.45");
+    });
+
+    return pdfDatei(seiten.map((s) => s.join("\n")));
+  }
+
+  // ---------- PDF-Datei zusammensetzen ----------
+
+  function pdfDatei(inhalte) {
+    const objekte = [];  // Index + 1 = Objektnummer
+    const neu = (inhalt) => { objekte.push(inhalt); return objekte.length; };
+
+    const katalog = neu(null);
+    const seitenListe = neu(null);
+    const f1 = neu("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+    const f2 = neu("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    const kinder = inhalte.map((inhalt) => {
+      const strom = neu(`<< /Length ${inhalt.length} >>\nstream\n${inhalt}\nendstream`);
+      return neu(`<< /Type /Page /Parent ${seitenListe} 0 R /MediaBox [0 0 ${SEITE.breite} ${SEITE.hoehe}] ` +
+        `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${strom} 0 R >>`);
+    });
+    objekte[katalog - 1] = `<< /Type /Catalog /Pages ${seitenListe} 0 R >>`;
+    objekte[seitenListe - 1] = `<< /Type /Pages /Kids [${kinder.map((k) => k + " 0 R").join(" ")}] /Count ${kinder.length} >>`;
+
+    // Jedes Zeichen ist hier genau ein Byte (0–255), daher stimmen die Längen.
+    let pdf = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
+    const positionen = objekte.map((inhalt, i) => {
+      const pos = pdf.length;
+      pdf += `${i + 1} 0 obj\n${inhalt}\nendobj\n`;
+      return pos;
+    });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objekte.length + 1}\n0000000000 65535 f \n` +
+      positionen.map((p) => String(p).padStart(10, "0") + " 00000 n \n").join("") +
+      `trailer\n<< /Size ${objekte.length + 1} /Root ${katalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+    return Uint8Array.from(pdf, (z) => z.charCodeAt(0));
+  }
+
+  const api = { karteAlsPdf, umbrechen, textbreite };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else global.PdfKarte = api;
+})(typeof window !== "undefined" ? window : globalThis);

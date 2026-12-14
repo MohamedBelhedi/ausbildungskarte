@@ -220,8 +220,8 @@
         } }, "Fahrschüler löschen")));
     } else {
       inhalt.push(el("div", { class: "menue" },
-        el("button", { class: "knopf grau voll", onclick: () => window.print() },
-          "Drucken / als PDF speichern")));
+        el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s) },
+          "PDF erstellen (teilen / drucken)")));
     }
 
     app.replaceChildren(
@@ -230,8 +230,7 @@
         el("h1", {}, s.name),
         el("button", { class: bearbeiten ? "aktiv" : "", onclick: () => { bearbeiten = !bearbeiten; render(); } },
           bearbeiten ? "Fertig" : "Bearbeiten")),
-      el("div", { class: "inhalt" }, inhalt),
-      druckAnsicht(s));
+      el("div", { class: "inhalt" }, inhalt));
   }
 
   function kategorieBlock(s, kat) {
@@ -285,24 +284,51 @@
       } }, `+ Punkt zu „${kat.name}“`));
   }
 
-  /** Papierähnliche Tabelle, nur beim Drucken sichtbar. */
-  function druckAnsicht(s) {
+  // ---------- PDF ----------
+
+  /**
+   * Erzeugt die Karte als PDF-Datei (pdf.js) und gibt sie weiter.
+   * window.print() geht in installierten Web-Apps auf dem iPhone nicht – eine Datei überall.
+   */
+  async function pdfErstellen(s) {
     const { fertig, gesamt } = karte.fortschritt(s.id);
-    return el("div", { class: "druck" },
-      el("h1", {}, `Ausbildungsdiagrammkarte – ${s.name}`),
-      el("p", { class: "info" },
-        `Stand: ${new Date().toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten beherrscht`),
-      karte.kategorien.filter((k) => k.punkte.length).map((kat) =>
-        el("table", {},
-          el("thead", {}, el("tr", {},
-            el("th", {}, kat.name),
-            STUFEN.slice(1).map((n) => el("th", { class: "k" }, n)))),
-          el("tbody", {}, kat.punkte.map((p) => {
-            const stufe = karte.stufe(s.id, p.id);
-            return el("tr", {},
-              el("td", {}, p.name),
-              STUFEN.slice(1).map((_, i) => el("td", { class: "k" }, stufe >= i + 1 ? "X" : "")));
-          })))));
+    const heute = new Date();
+    const bytes = PdfKarte.karteAlsPdf({
+      titel: `Ausbildungsdiagrammkarte – ${s.name}`,
+      info: `Stand: ${heute.toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten beherrscht`,
+      spalten: STUFEN.slice(1),
+      abschnitte: karte.kategorien.map((kat) => ({
+        name: kat.name,
+        punkte: kat.punkte.map((p) => ({ name: p.name, stufe: karte.stufe(s.id, p.id) })),
+      })),
+    });
+    const dateiname = `Ausbildungskarte_${dateinamenTeil(s.name)}_${heute.toISOString().slice(0, 10)}.pdf`;
+    try {
+      await dateiWeitergeben(new File([bytes], dateiname, { type: "application/pdf" }),
+        `Ausbildungskarte – ${s.name}`);
+    } catch (e) {
+      if (e.name !== "AbortError") alert("PDF konnte nicht erstellt werden: " + e.message);
+    }
+  }
+
+  /** Nur ASCII im Dateinamen: Umlaute werden umgeschrieben, manche Browser verwerfen sonst den Namen. */
+  const dateinamenTeil = (text) =>
+    text.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue")
+      .replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9-]+/g, "_").replace(/^_+|_+$/g, "") || "Schueler";
+
+  /** Auf dem Handy: Teilen-Menü (Dateien, Mail, Drucken …). Sonst: normaler Download. */
+  async function dateiWeitergeben(datei, titel) {
+    if (navigator.canShare && navigator.canShare({ files: [datei] })) {
+      await navigator.share({ files: [datei], title: titel });
+      return;
+    }
+    const a = el("a", { href: URL.createObjectURL(datei), download: datei.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   // ---------- Sicherung ----------
@@ -311,16 +337,7 @@
     const name = `ausbildungskarte-${new Date().toISOString().slice(0, 10)}.json`;
     const datei = new File([karte.exportieren()], name, { type: "application/json" });
     try {
-      // Auf dem Handy: Teilen-Menü (z. B. in Dateien, Mail oder Cloud speichern)
-      if (navigator.canShare && navigator.canShare({ files: [datei] })) {
-        await navigator.share({ files: [datei], title: "Ausbildungskarte – Sicherung" });
-      } else {
-        const a = el("a", { href: URL.createObjectURL(datei), download: name });
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      }
+      await dateiWeitergeben(datei, "Ausbildungskarte – Sicherung");
       localStorage.setItem(SICHERUNG, new Date().toISOString());
       render();
     } catch (e) {
