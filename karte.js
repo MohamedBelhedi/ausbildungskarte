@@ -293,6 +293,33 @@
       return k;
     }
 
+    /**
+     * Kategorie mit ihren Punkten in die andere Karte kopieren (z. B. eigene Strecken der Stadt).
+     * Gibt es dort schon eine gleichnamige Kategorie, werden nur fehlende Punkte ergänzt.
+     * Ausbildungskarte → Stufen, Prüfungskarte → Ampel. Der Stand der Schüler wird nicht kopiert.
+     * @returns { kategorie, neu: Anzahl ergänzter Punkte }
+     */
+    kategorieKopieren(id, zielKarte) {
+      const quelle = this.kategorie(id);
+      if (!KARTEN.some((k) => k.id === zielKarte) || zielKarte === quelle.karte) throw new Error("Ungültige Zielkarte.");
+      const gleich = (a, b) => a.trim().toLocaleLowerCase("de") === b.trim().toLocaleLowerCase("de");
+      let ziel = this.kategorien(zielKarte).find((k) => gleich(k.name, quelle.name));
+      if (!ziel) {
+        ziel = { id: neueId(), name: quelle.name, karte: zielKarte, art: zielKarte === "pruefung" ? "ampel" : "stufen", punkte: [] };
+        this.daten.kategorien.push(ziel);
+      }
+      let neu = 0;
+      for (const p of quelle.punkte) {
+        if (ziel.punkte.some((x) => gleich(x.name, p.name))) continue;
+        const kopie = { id: neueId(), name: p.name, art: ziel.art };
+        if (kopie.art === "zaehler") kopie.ziel = p.ziel || 1;
+        ziel.punkte.push(kopie);
+        neu++;
+      }
+      this.speichern();
+      return { kategorie: ziel, neu };
+    }
+
     kategorieUmbenennen(id, name) {
       this.kategorie(id).name = name.trim();
       this.speichern();

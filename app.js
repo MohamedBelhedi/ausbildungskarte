@@ -293,13 +293,15 @@
 
   function kategorieBlock(s, kat) {
     const { fertig, gesamt } = karte.fortschritt(s.id, kat.id);
-    const kopf = el("div", { class: "kategorie-kopf" },
+    const kopf = el("div", { class: "kategorie-kopf" + (bearbeiten ? " bearbeiten" : "") },
       el("h2", {}, kat.name),
       !bearbeiten && el("span", { class: "zahl" }, `${fertig}/${gesamt}`),
       bearbeiten && el("button", { class: "mini", onclick: async () => {
         const n = await frageText("Kategorie umbenennen", "Name", kat.name);
         if (n) { karte.kategorieUmbenennen(kat.id, n); render(); }
       } }, "Umbenennen"),
+      bearbeiten && el("button", { class: "mini", onclick: () => kategorieKopieren(kat) },
+        kat.karte === "pruefung" ? "In Ausbildung kopieren" : "In Prüfung kopieren"),
       bearbeiten && el("button", { class: "mini rot", onclick: async () => {
         if (await frageLoeschen(`Kategorie „${kat.name}“ mit allen Punkten für alle Schüler löschen?`)) {
           karte.kategorieLoeschen(kat.id); render();
@@ -377,6 +379,24 @@
         karte.punktHinzufuegen(kat.id, n, ziel);
         render();
       } }, `+ Punkt zu „${kat.name}“`));
+  }
+
+  async function kategorieKopieren(kat) {
+    const ziel = kat.karte === "pruefung" ? "ausbildung" : "pruefung";
+    const zielName = ziel === "pruefung" ? "Prüfungskarte" : "Ausbildungskarte";
+    const ok = await oeffneDialog({
+      titel: `„${kat.name}“ kopieren?`,
+      text: `Die Kategorie mit ${kat.punkte.length} Punkten kommt zusätzlich in die ${zielName} – für alle Schüler. ` +
+        (ziel === "pruefung" ? "Dort wird mit OK / leicht / schwer bewertet." : "Dort mit besprochen / geübt / beherrscht.") +
+        " Gibt es sie dort schon, werden nur fehlende Punkte ergänzt.",
+      ok: "Kopieren",
+    });
+    if (!ok) return;
+    const { neu } = karte.kategorieKopieren(kat.id, ziel);
+    await zeigeHinweis("Kopiert", neu
+      ? `${neu} ${neu === 1 ? "Punkt" : "Punkte"} von „${kat.name}“ ${neu === 1 ? "steht" : "stehen"} jetzt auch in der ${zielName}.`
+      : `Alle Punkte von „${kat.name}“ waren schon in der ${zielName}.`);
+    render();
   }
 
   async function beginnAendern(s) {

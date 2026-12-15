@@ -400,3 +400,33 @@ test("Datum einer Simulation nachträglich ändern", () => {
   assert.strictEqual(karte.simulationHeute(s.id).id, heute.id);
   assert.deepStrictEqual(karte.simulationen(s.id).map((x) => x.id), [heute.id, sim.id]);
 });
+
+test("Eigene Kategorie in die andere Karte kopieren", () => {
+  const { karte } = neueKarte();
+  const porta = karte.kategorieHinzufuegen("Porta", "pruefung");
+  ["Hausberge strecken", "Barkhausen", "Tunnel"].forEach((n) => karte.punktHinzufuegen(porta.id, n));
+  const s = karte.schuelerHinzufuegen("Gomez");
+  karte.ampelSetzen(s.id, porta.punkte[0].id, GRUEN);
+
+  const { kategorie, neu } = karte.kategorieKopieren(porta.id, "ausbildung");
+  assert.strictEqual(neu, 3);
+  assert.deepStrictEqual([kategorie.karte, kategorie.art, kategorie.name], ["ausbildung", "stufen", "Porta"]);
+  assert.deepStrictEqual(kategorie.punkte.map((p) => [p.name, p.art]),
+    [["Hausberge strecken", "stufen"], ["Barkhausen", "stufen"], ["Tunnel", "stufen"]]);
+  assert.strictEqual(karte.stufe(s.id, kategorie.punkte[0].id), 0); // Stand wird nicht übernommen
+  assert.strictEqual(karte.stufe(s.id, porta.punkte[0].id), GRUEN); // Original unverändert
+
+  // Erneut kopieren: nichts doppelt, nur neue Punkte ergänzt
+  karte.punktHinzufuegen(porta.id, "Neesen");
+  const zweit = karte.kategorieKopieren(porta.id, "ausbildung");
+  assert.strictEqual(zweit.neu, 1);
+  assert.strictEqual(karte.kategorien("ausbildung").filter((k) => k.name === "Porta").length, 1);
+  assert.strictEqual(zweit.kategorie.punkte.length, 4);
+
+  // Zurück in die Prüfungskarte: wird Ampel, nichts doppelt
+  const ausb = karte.kategorieHinzufuegen("Minden Besonderheiten", "ausbildung");
+  karte.punktHinzufuegen(ausb.id, "Weserbrücke geradeaus");
+  const pr = karte.kategorieKopieren(ausb.id, "pruefung");
+  assert.deepStrictEqual([pr.kategorie.art, pr.kategorie.punkte[0].art], ["ampel", "ampel"]);
+  assert.throws(() => karte.kategorieKopieren(ausb.id, "ausbildung"), /Zielkarte/);
+});
