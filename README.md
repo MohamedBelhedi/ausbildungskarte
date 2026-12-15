@@ -42,7 +42,8 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
   wieder leer, und das erste Antippen startet automatisch eine neue Simulation mit dem aktuellen Datum.
   Frühere Simulationen werden nicht gelöscht: Sie stehen unter *Frühere Prüfungssimulationen*, lassen sich ansehen,
   als PDF teilen und unter *Bearbeiten* einzeln löschen. *Weitere Prüfungssimulation starten* beginnt eine zweite
-  am selben Tag.
+  am selben Tag. *Datum ändern* trägt den richtigen Tag nach, wenn eine Fahrt später eingetragen wurde.
+  Bewertungen aus Versionen vor dem Datum werden als frühere Simulation „Datum unbekannt“ übernommen.
 - **Ausbildungsbeginn:** trägt der Fahrlehrer beim Anlegen ein. Antippen von „Ausbildung seit …“ ändert ihn.
 - **Prüfungsreif** (Schülerliste und Karte): alle Voraussetzungen und Sonderfahrten erledigt **und** die letzte
   bewertete Simulation bestanden.

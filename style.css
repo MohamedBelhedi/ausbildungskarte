@@ -202,6 +202,7 @@ button { font: inherit; cursor: pointer; }
 .ergebnis-nicht_bestanden strong { color: #a62b2b; }
 .ergebnis .link { padding-left: 0; }
 .ergebnis-datum { font-size: 14px; font-weight: 600; color: var(--leise); margin-bottom: 2px; }
+.datum-aendern { display: block; margin: 2px 0 0; font-size: 14px; }
 .ergebnis-tipp { margin: 10px 0 8px; font-size: 14px; color: var(--leise); }
 .link.klein { padding: 0; font-size: 15px; color: var(--kopf); text-decoration: underline; text-underline-offset: 2px; }
 .simulationen .name small { color: var(--leise); font-weight: 400; }

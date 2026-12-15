@@ -227,9 +227,14 @@ test("Daten der Version 2: Prüfungs-Stufen werden zur Ampel", () => {
   assert.strictEqual(karte.daten.version, 5);
   assert.strictEqual(karte.fehlerGrenze, 4);
   assert.strictEqual(karte.punkt(p1.id).art, "ampel");
-  assert.strictEqual(karte.stufe(s.id, p1.id), GRUEN);
-  assert.strictEqual(karte.stufe(s.id, p2.id), GELB);
-  assert.strictEqual(karte.stufe(s.id, p3.id), 0);
+  // Alte Bewertungen: frühere Simulation ohne Datum – die Karte von heute ist leer
+  assert.strictEqual(karte.stufe(s.id, p1.id), 0);
+  const [alt] = karte.simulationen(s.id);
+  assert.strictEqual(alt.ohneDatum, true);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id, alt.id).datum, null);
+  assert.strictEqual(karte.stufe(s.id, p1.id, alt.id), GRUEN);
+  assert.strictEqual(karte.stufe(s.id, p2.id, alt.id), GELB);
+  assert.strictEqual(karte.stufe(s.id, p3.id, alt.id), 0);
   assert.strictEqual(karte.stufe(s.id, ausb.id), 2); // Ausbildungskarte unverändert
   assert.strictEqual(karte.punkt(ausb.id).art, "stufen");
 });
@@ -371,4 +376,27 @@ test("Ausbildungsbeginn: vom Fahrlehrer einstellbar, alte Daten bekommen das Anl
   const { karte: k2 } = neueKarte(alt);
   assert.strictEqual(k2.schueler[0].beginn, "2026-08-20");
   assert.deepStrictEqual(k2.schueler[0].simulationen, []);
+});
+
+test("Datum einer Simulation nachträglich ändern", () => {
+  const { karte } = neueKarte();
+  let jetzt = new Date(2026, 11, 15, 10, 0);
+  karte.jetzt = () => jetzt;
+  const s = karte.schuelerHinzufuegen("A");
+  const p = karte.kategorien("pruefung").flatMap((k) => k.punkte).find((x) => x.art === "ampel");
+  karte.ampelSetzen(s.id, p.id, ROT);
+  const sim = karte.simulationHeute(s.id);
+  // Eigentlich gestern gefahren → Karte von heute ist wieder leer, Uhrzeit bleibt
+  karte.simulationDatumSetzen(s.id, sim.id, "2026-12-14");
+  assert.strictEqual(karte.simulationHeute(s.id), null);
+  assert.strictEqual(karte.stufe(s.id, p.id), 0);
+  const d = new Date(karte.simulation(s.id, sim.id).datum);
+  assert.deepStrictEqual([d.getDate(), d.getHours()], [14, 10]);
+  assert.throws(() => karte.simulationDatumSetzen(s.id, sim.id, "2026-12-16"), /Zukunft/);
+  // Heute neu bewerten, dann eine ältere davor einsortieren
+  karte.ampelSetzen(s.id, p.id, GRUEN);
+  const heute = karte.simulationHeute(s.id);
+  karte.simulationDatumSetzen(s.id, sim.id, "2026-12-01");
+  assert.strictEqual(karte.simulationHeute(s.id).id, heute.id);
+  assert.deepStrictEqual(karte.simulationen(s.id).map((x) => x.id), [heute.id, sim.id]);
 });

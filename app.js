@@ -384,6 +384,20 @@
     if (t) { karte.beginnSetzen(s.id, t); render(); }
   }
 
+  const simDatum = (sim) => sim.ohneDatum ? "Datum unbekannt" : datum(sim.datum);
+
+  async function simDatumAendern(s, sim) {
+    const vorgabe = sim.ohneDatum ? heuteSchluessel() : Ausbildungskarte.tagSchluessel(new Date(sim.datum));
+    const t = await frageDatum("Datum der Prüfungssimulation", "An welchem Tag war diese Prüfungsfahrt?", vorgabe);
+    if (!t) return;
+    try {
+      karte.simulationDatumSetzen(s.id, sim.id, t);
+    } catch (e) {
+      await zeigeHinweis("Datum nicht gespeichert", e.message);
+    }
+    render();
+  }
+
   const STATUS_TEXT = { bestanden: "Bestanden", nicht_bestanden: "Nicht bestanden", offen: "Noch keine Bewertung" };
 
   /**
@@ -400,10 +414,14 @@
           ? (heute ? "Punkte mit OK, leicht oder schwer bewerten. Nicht gefahrene Punkte einfach leer lassen." : "")
           : e.offen ? `${e.offen} Punkte nicht geprüft – zählen nicht mit` : "Alle Punkte bewertet";
     const wann = heute ? `Prüfungssimulation heute, ${datum(new Date())}`
-      : `Prüfungssimulation vom ${datum(e.datum)}, ${new Date(e.datum).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
+      : !e.datum ? "Prüfungssimulation, Datum unbekannt"
+        : `Prüfungssimulation vom ${datum(e.datum)}, ${new Date(e.datum).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
     const bewertet = e.gesamt - e.offen > 0;
+    const sim = simId ? karte.simulation(s.id, simId) : karte.simulationHeute(s.id);
     return el("div", { class: `ergebnis ergebnis-${e.status}` },
-      el("div", { class: "ergebnis-datum" }, wann),
+      el("div", { class: "ergebnis-datum" }, wann,
+        sim && bewertet && el("button", { class: "link klein datum-aendern", onclick: () => simDatumAendern(s, sim) },
+          "Datum ändern")),
       el("div", { class: "ergebnis-kopf" },
         el("strong", {}, STATUS_TEXT[e.status]),
         grund && el("span", {}, grund)),
@@ -431,14 +449,14 @@
       liste.map((sim) => {
         const e = karte.pruefungsErgebnis(s.id, sim.id);
         const zeile = el("button", { class: "punkt", onclick: () => { location.hash = `#/s/${s.id}/pruefung/${sim.id}`; } },
-          el("span", { class: "name" }, datum(sim.datum),
+          el("span", { class: "name" }, simDatum(sim),
             el("small", {}, ` · ${e.schwer} schwer, ${e.leicht} leicht`)),
           el("span", { class: `stufe sim-${e.status}` }, STATUS_TEXT[e.status]));
         if (!bearbeiten) return zeile;
         return el("div", { class: "punkt" },
-          el("span", { class: "name" }, datum(sim.datum), el("small", {}, ` · ${STATUS_TEXT[e.status]}`)),
+          el("span", { class: "name" }, simDatum(sim), el("small", {}, ` · ${STATUS_TEXT[e.status]}`)),
           el("button", { class: "mini rot", onclick: async () => {
-            if (await frageLoeschen(`Prüfungssimulation vom ${datum(sim.datum)} löschen?`)) {
+            if (await frageLoeschen(`Prüfungssimulation (${simDatum(sim)}) löschen?`)) {
               karte.simulationLoeschen(s.id, sim.id); render();
             }
           } }, "Löschen"));
@@ -466,7 +484,7 @@
       el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s, "pruefung", simId) },
         "PDF dieser Simulation erstellen"),
       el("button", { class: "knopf rot voll", onclick: async () => {
-        if (await frageLoeschen(`Prüfungssimulation vom ${datum(sim.datum)} löschen?`)) {
+        if (await frageLoeschen(`Prüfungssimulation (${simDatum(sim)}) löschen?`)) {
           karte.simulationLoeschen(id, simId); location.hash = `#/s/${id}/pruefung`;
         }
       } }, "Diese Simulation löschen")));
@@ -528,7 +546,8 @@
       })),
     });
     const dateiname = `${istPruefung ? "Pruefungsvorbereitung" : "Ausbildungskarte"}_` +
-      `${dateinamenTeil(s.name)}_${Ausbildungskarte.tagSchluessel(simId ? new Date(karte.simulation(s.id, simId).datum) : heute)}.pdf`;
+      `${dateinamenTeil(s.name)}_${Ausbildungskarte.tagSchluessel(simId && !karte.simulation(s.id, simId).ohneDatum
+        ? new Date(karte.simulation(s.id, simId).datum) : heute)}.pdf`;
     try {
       await dateiWeitergeben(new File([bytes], dateiname, { type: "application/pdf" }), `${titel} – ${s.name}`);
     } catch (e) {

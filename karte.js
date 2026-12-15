@@ -7,7 +7,7 @@
  *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
  *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, art, ziel? }] }],
  *   schueler:   [{ id, name, angelegt, beginn: "JJJJ-MM-TT", stand: { <punktId>: Zahl },
- *                  simulationen: [{ id, datum, bewertung: { <punktId>: Ampelwert } }] }]
+ *                  simulationen: [{ id, datum, ohneDatum?, bewertung: { <punktId>: Ampelwert } }] }]
  * }
  *
  * Ampel-Bewertungen gehören zu einer Prüfungssimulation mit Datum. Bewertet wird immer die
@@ -218,7 +218,8 @@
     }
     if (d.version < 5) {
       // Ausbildungsbeginn und Prüfungssimulationen mit Datum.
-      // Bisherige Ampel-Bewertungen werden zur Simulation von heute.
+      // Bisherige Ampel-Bewertungen werden zu einer früheren Simulation ohne bekanntes Datum
+      // (die App hat vorher kein Datum gespeichert). Der Fahrlehrer kann es nachtragen.
       const ampelIds = new Set(d.kategorien.flatMap((k) => k.punkte).filter((p) => p.art === "ampel").map((p) => p.id));
       for (const s of d.schueler) {
         const bewertung = {};
@@ -226,7 +227,9 @@
           if (ampelIds.has(id)) { bewertung[id] = s.stand[id]; delete s.stand[id]; }
         }
         if (!Array.isArray(s.simulationen)) s.simulationen = [];
-        if (Object.keys(bewertung).length) s.simulationen.push({ id: neueId(), datum: new Date().toISOString(), bewertung });
+        if (Object.keys(bewertung).length) {
+          s.simulationen.unshift({ id: neueId(), datum: new Date().toISOString(), ohneDatum: true, bewertung });
+        }
       }
       d.version = 5;
     }
@@ -413,7 +416,28 @@
     simulationHeute(schuelerId) {
       const liste = this.schuelerById(schuelerId).simulationen;
       const letzte = liste[liste.length - 1];
-      return letzte && tagSchluessel(new Date(letzte.datum)) === tagSchluessel(this.jetzt()) ? letzte : null;
+      return letzte && !letzte.ohneDatum && tagSchluessel(new Date(letzte.datum)) === tagSchluessel(this.jetzt())
+        ? letzte : null;
+    }
+
+    /**
+     * Datum einer Simulation ändern ("JJJJ-MM-TT"), z. B. wenn erst später eingetragen.
+     * Die Uhrzeit bleibt; die Liste wird nach Datum neu sortiert. Kein Datum in der Zukunft.
+     */
+    simulationDatumSetzen(schuelerId, simId, tag) {
+      if (!gueltigesDatum(tag)) throw new Error("Ungültiges Datum.");
+      if (tag > tagSchluessel(this.jetzt())) throw new Error("Das Datum darf nicht in der Zukunft liegen.");
+      const s = this.schuelerById(schuelerId);
+      const sim = this.simulation(schuelerId, simId);
+      const alt = sim.ohneDatum ? new Date(tag + "T12:00:00") : new Date(sim.datum);
+      const [j, m, t] = tag.split("-").map(Number);
+      const neu = new Date(j, m - 1, t, alt.getHours(), alt.getMinutes(), alt.getSeconds());
+      sim.datum = neu.toISOString();
+      delete sim.ohneDatum;
+      // Sortieren: ohne Datum zuerst, sonst nach Zeit (stabil)
+      s.simulationen.sort((a, b) => (b.ohneDatum ? 1 : 0) - (a.ohneDatum ? 1 : 0) ||
+        (a.ohneDatum || b.ohneDatum ? 0 : new Date(a.datum) - new Date(b.datum)));
+      this.speichern();
     }
 
     _simulationAnlegen(s) {
@@ -511,7 +535,7 @@
       };
       e.status = e.schwer > 0 || e.leicht >= e.grenze ? "nicht_bestanden"
         : e.offen === e.gesamt ? "offen" : "bestanden";
-      e.datum = sim ? sim.datum : null;
+      e.datum = sim && !sim.ohneDatum ? sim.datum : null;
       return e;
     }
 
