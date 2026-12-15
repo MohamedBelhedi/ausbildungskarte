@@ -37,8 +37,15 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
   Oben rechnet die App mit: **ein schwerer Fehler = nicht bestanden** (z. B. Stoppschild oder rote Ampel missachtet),
   ab der **Fehlergrenze** leichter Fehler (Standard: ab 4) ebenfalls, sonst **bestanden**.
   Punkte, die in der Fahrt nicht vorkamen, einfach leer lassen: Sie gelten als *nicht geprüft* und zählen nicht mit.
-  Die Fehlergrenze lässt sich unter *Bearbeiten* ändern. *Neue Prüfungssimulation starten* setzt die Ampel zurück.
-- **Prüfungsreif** (Schülerliste und Karte): alle Voraussetzungen und Sonderfahrten erledigt **und** Simulation bestanden.
+  Die Fehlergrenze lässt sich unter *Bearbeiten* ändern.
+- **Prüfungssimulationen mit Datum:** Bewertet wird immer die Simulation von heute. Am nächsten Tag ist die Karte
+  wieder leer, und das erste Antippen startet automatisch eine neue Simulation mit dem aktuellen Datum.
+  Frühere Simulationen werden nicht gelöscht: Sie stehen unter *Frühere Prüfungssimulationen*, lassen sich ansehen,
+  als PDF teilen und unter *Bearbeiten* einzeln löschen. *Weitere Prüfungssimulation starten* beginnt eine zweite
+  am selben Tag.
+- **Ausbildungsbeginn:** trägt der Fahrlehrer beim Anlegen ein. Antippen von „Ausbildung seit …“ ändert ihn.
+- **Prüfungsreif** (Schülerliste und Karte): alle Voraussetzungen und Sonderfahrten erledigt **und** die letzte
+  bewertete Simulation bestanden.
 - **+ Punkt zu …**: eigene Punkte eintragen, z. B. unter *Besonderheiten der Stadt*.
 - **Bearbeiten** (oben rechts): Punkte und Kategorien umbenennen oder löschen, neue Kategorie anlegen,
   Schüler umbenennen oder löschen.

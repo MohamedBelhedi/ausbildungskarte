@@ -1,12 +1,15 @@
 /**
  * Oberfläche der Ausbildungsdiagrammkarte.
- * Zwei Ansichten über die Adresse: #/            → Schülerliste
- *                                  #/s/<id>      → Karte eines Schülers
+ * Ansichten über die Adresse: #/                          → Schülerliste
+ *                             #/s/<id>                    → Ausbildungskarte eines Schülers
+ *                             #/s/<id>/pruefung           → Prüfungskarte (Simulation von heute)
+ *                             #/s/<id>/pruefung/<simId>   → eine frühere Prüfungssimulation
  */
 (function () {
   "use strict";
 
   const { Karte, STUFEN, AMPEL, GRUEN, GELB, ROT, KARTEN } = window.Ausbildungskarte;
+  const Ausbildungskarte = window.Ausbildungskarte;
   const SCHLUESSEL = "ausbildungskarte";
   const SICHERUNG = "ausbildungskarte-letzte-sicherung";
 
@@ -54,7 +57,11 @@
     el("div", { class: "balken" },
       el("span", { style: `width:${gesamt ? Math.round((fertig / gesamt) * 100) : 0}%` }));
 
-  const datum = (iso) => new Date(iso).toLocaleDateString("de-DE");
+  const DATUM_FORMAT = { day: "2-digit", month: "2-digit", year: "numeric" };
+  const datum = (iso) => new Date(iso).toLocaleDateString("de-DE", DATUM_FORMAT);
+  /** "JJJJ-MM-TT" als deutsches Datum (Mittag, damit keine Zeitzone den Tag verschiebt). */
+  const tagText = (t) => new Date(t + "T12:00:00").toLocaleDateString("de-DE", DATUM_FORMAT);
+  const heuteSchluessel = () => Ausbildungskarte.tagSchluessel(new Date());
 
   const istInstalliert = () =>
     window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -83,7 +90,7 @@
   const dAbbrechen = document.getElementById("dialog-abbrechen");
 
   function oeffneDialog({ titel, text = "", eingabe = null, hinweis = "", ok = "OK", gefahr = false,
-    pin = false, zahl = false, nurOk = false }) {
+    pin = false, zahl = false, datumFeld = false, nurOk = false }) {
     if (dialog.open) {
       // Offenen Dialog sofort als „abgebrochen“ beenden, bevor der neue übernimmt.
       const alt = dialogFertig;
@@ -92,7 +99,7 @@
       if (alt) alt(false);
     }
     dTitel.textContent = titel;
-    dEingabe.type = pin ? "password" : "text";
+    dEingabe.type = pin ? "password" : datumFeld ? "date" : "text";
     dEingabe.inputMode = pin || zahl ? "numeric" : "text";
     dEingabe.maxLength = pin ? 8 : zahl ? 2 : 120;
     dAbbrechen.hidden = nurOk;
@@ -110,7 +117,7 @@
         else resolve(bestaetigt && dEingabe.value.trim() ? dEingabe.value.trim() : null);
       };
       dialog.showModal();
-      if (eingabe !== null) setTimeout(() => { dEingabe.focus(); dEingabe.select(); }, 50);
+      if (eingabe !== null && !datumFeld) setTimeout(() => { dEingabe.focus(); dEingabe.select(); }, 50);
     });
   }
 
@@ -121,6 +128,12 @@
 
   const frageText = (titel, hinweis, vorgabe = "") =>
     oeffneDialog({ titel, eingabe: vorgabe, hinweis, ok: "Speichern" });
+
+  /** Datum abfragen ("JJJJ-MM-TT"), null bei Abbruch. */
+  async function frageDatum(titel, text, vorgabe) {
+    const t = await oeffneDialog({ titel, text, eingabe: vorgabe, ok: "Speichern", datumFeld: true });
+    return t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null;
+  }
 
   const frageLoeschen = (text) =>
     oeffneDialog({ titel: "Wirklich löschen?", text, ok: "Löschen", gefahr: true });
@@ -191,7 +204,9 @@
   async function neuerSchueler() {
     const name = await frageText("Neuer Fahrschüler", "Vor- und Nachname");
     if (!name) return;
-    const s = karte.schuelerHinzufuegen(name);
+    const beginn = await frageDatum("Ausbildungsbeginn",
+      `Seit wann ist „${name}“ bei dir in der Ausbildung?`, heuteSchluessel());
+    const s = karte.schuelerHinzufuegen(name, beginn || undefined);
     location.hash = "#/s/" + s.id;
   }
 
@@ -214,10 +229,11 @@
       el("div", { class: "gesamt" },
         el("div", { class: "zeile" },
           el("span", {}, `${fertig} von ${gesamt} ${istPruefung ? "erledigt" : "beherrscht"}`),
-          el("span", {}, `seit ${datum(s.angelegt)}`)),
+          el("button", { class: "link klein", "aria-label": "Ausbildungsbeginn ändern", onclick: () => beginnAendern(s) },
+            `Ausbildung seit ${tagText(s.beginn)}`)),
         balken(fertig, gesamt)),
       bereit && el("div", { class: "bereit-hinweis" }, "Alles erledigt und Simulation bestanden – bereit für die Prüfung."),
-      istPruefung && ergebnisKasten(s),
+      istPruefung && ergebnisKasten(s, null),
       istPruefung
         ? el("div", { class: "legende" },
           [["--a1", AMPEL[GRUEN]], ["--a2", AMPEL[GELB]], ["--a3", AMPEL[ROT]]]
@@ -227,6 +243,7 @@
     ];
 
     for (const kat of karte.kategorien(kartenId)) inhalt.push(kategorieBlock(s, kat));
+    if (istPruefung) inhalt.push(fruehereSimulationen(s));
 
     if (bearbeiten) {
       inhalt.push(el("div", { class: "menue" },
@@ -242,6 +259,7 @@
           const n = await frageText("Name ändern", "Vor- und Nachname", s.name);
           if (n) { karte.schuelerUmbenennen(id, n); render(); }
         } }, "Namen ändern"),
+        el("button", { class: "knopf grau voll", onclick: () => beginnAendern(s) }, "Ausbildungsbeginn ändern"),
         el("button", { class: "knopf rot voll", onclick: async () => {
           if (await frageLoeschen(`Fahrschüler „${s.name}“ mit allen Einträgen löschen?`)) {
             karte.schuelerLoeschen(id); bearbeiten = false; location.hash = "#/";
@@ -361,32 +379,103 @@
       } }, `+ Punkt zu „${kat.name}“`));
   }
 
-  /** Auswertung der Prüfungssimulation: Fehler zählen, bestanden oder nicht. */
-  function ergebnisKasten(s) {
-    const e = karte.pruefungsErgebnis(s.id);
-    const titel = { bestanden: "Bestanden", nicht_bestanden: "Nicht bestanden", offen: "Noch keine Bewertung" }[e.status];
+  async function beginnAendern(s) {
+    const t = await frageDatum("Ausbildungsbeginn", `Seit wann ist „${s.name}“ bei dir in der Ausbildung?`, s.beginn);
+    if (t) { karte.beginnSetzen(s.id, t); render(); }
+  }
+
+  const STATUS_TEXT = { bestanden: "Bestanden", nicht_bestanden: "Nicht bestanden", offen: "Noch keine Bewertung" };
+
+  /**
+   * Auswertung einer Prüfungssimulation: Fehler zählen, bestanden oder nicht.
+   * simId null = Simulation von heute (bearbeitbar), sonst eine frühere (nur ansehen).
+   */
+  function ergebnisKasten(s, simId) {
+    const e = karte.pruefungsErgebnis(s.id, simId || undefined);
+    const heute = !simId;
     const nichtGeprueft = e.offen ? ` · ${e.offen} nicht geprüft` : "";
     const grund = e.schwer > 0 ? `Schwerer Fehler${nichtGeprueft}`
       : e.status === "nicht_bestanden" ? `${e.leicht} leichte Fehler – Grenze ist ${e.grenze}${nichtGeprueft}`
-        : e.status === "offen" ? "Punkte mit OK, leicht oder schwer bewerten. Nicht gefahrene Punkte einfach leer lassen."
+        : e.status === "offen"
+          ? (heute ? "Punkte mit OK, leicht oder schwer bewerten. Nicht gefahrene Punkte einfach leer lassen." : "")
           : e.offen ? `${e.offen} Punkte nicht geprüft – zählen nicht mit` : "Alle Punkte bewertet";
+    const wann = heute ? `Prüfungssimulation heute, ${datum(new Date())}`
+      : `Prüfungssimulation vom ${datum(e.datum)}, ${new Date(e.datum).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
+    const bewertet = e.gesamt - e.offen > 0;
     return el("div", { class: `ergebnis ergebnis-${e.status}` },
+      el("div", { class: "ergebnis-datum" }, wann),
       el("div", { class: "ergebnis-kopf" },
-        el("strong", {}, titel),
-        el("span", {}, grund)),
+        el("strong", {}, STATUS_TEXT[e.status]),
+        grund && el("span", {}, grund)),
       el("div", { class: "ergebnis-zahlen" },
         el("span", {}, el("b", {}, e.ohneFehler), " ohne Fehler"),
         el("span", {}, el("b", {}, e.leicht), ` leicht (max. ${e.grenze - 1})`),
         el("span", {}, el("b", {}, e.schwer), " schwer")),
-      (e.gesamt - e.offen > 0) && el("button", { class: "link", onclick: async () => {
-        const ok = await oeffneDialog({
-          titel: "Neue Prüfungssimulation?",
-          text: `Alle Ampel-Bewertungen von „${s.name}“ werden zurückgesetzt. Voraussetzungen und Sonderfahrten bleiben. ` +
-            "Tipp: Vorher ein PDF erstellen, wenn du das Ergebnis aufheben willst.",
-          ok: "Zurücksetzen", gefahr: true,
-        });
-        if (ok) { karte.bewertungZuruecksetzen(s.id); render(); }
-      } }, "Neue Prüfungssimulation starten"));
+      heute && !bewertet && el("p", { class: "ergebnis-tipp" },
+        "Die Simulation bekommt automatisch das heutige Datum. Frühere Simulationen bleiben unten gespeichert."),
+      heute && bewertet && el("button", { class: "link", onclick: () => {
+        karte.neueSimulation(s.id);
+        render();
+      } }, "Weitere Prüfungssimulation starten"));
+  }
+
+  /** Liste der gespeicherten Simulationen (ohne die von heute, die oben steht). */
+  function fruehereSimulationen(s) {
+    const heute = karte.simulationHeute(s.id);
+    const liste = karte.simulationen(s.id).filter((x) => x !== heute && Object.keys(x.bewertung).length);
+    return el("section", { class: "kategorie simulationen" },
+      el("div", { class: "kategorie-kopf" },
+        el("h2", {}, "Frühere Prüfungssimulationen"),
+        el("span", { class: "zahl" }, liste.length)),
+      !liste.length && el("p", { class: "punkt-leer" }, "Noch keine. Jede Simulation wird mit Datum hier aufgehoben."),
+      liste.map((sim) => {
+        const e = karte.pruefungsErgebnis(s.id, sim.id);
+        const zeile = el("button", { class: "punkt", onclick: () => { location.hash = `#/s/${s.id}/pruefung/${sim.id}`; } },
+          el("span", { class: "name" }, datum(sim.datum),
+            el("small", {}, ` · ${e.schwer} schwer, ${e.leicht} leicht`)),
+          el("span", { class: `stufe sim-${e.status}` }, STATUS_TEXT[e.status]));
+        if (!bearbeiten) return zeile;
+        return el("div", { class: "punkt" },
+          el("span", { class: "name" }, datum(sim.datum), el("small", {}, ` · ${STATUS_TEXT[e.status]}`)),
+          el("button", { class: "mini rot", onclick: async () => {
+            if (await frageLoeschen(`Prüfungssimulation vom ${datum(sim.datum)} löschen?`)) {
+              karte.simulationLoeschen(s.id, sim.id); render();
+            }
+          } }, "Löschen"));
+      }));
+  }
+
+  // ---------- Ansicht 3: eine frühere Prüfungssimulation (nur ansehen) ----------
+
+  function zeigeSimulation(id, simId) {
+    const s = karte.schuelerById(id);
+    const sim = s && karte.simulation(id, simId);
+    if (!sim) { location.hash = s ? `#/s/${id}/pruefung` : "#/"; return; }
+    const inhalt = [ergebnisKasten(s, simId)];
+    for (const kat of karte.kategorien("pruefung").filter((k) => k.art === "ampel")) {
+      inhalt.push(el("section", { class: "kategorie" },
+        el("div", { class: "kategorie-kopf" }, el("h2", {}, kat.name)),
+        kat.punkte.map((p) => {
+          const wert = karte.stufe(id, p.id, simId);
+          return el("div", { class: "punkt" + (wert ? ` bewertet-${wert}` : "") },
+            el("span", { class: "name" }, p.name),
+            el("span", { class: `stufe ampel-wert a${wert}` }, AMPEL[wert]));
+        })));
+    }
+    inhalt.push(el("div", { class: "menue" },
+      el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s, "pruefung", simId) },
+        "PDF dieser Simulation erstellen"),
+      el("button", { class: "knopf rot voll", onclick: async () => {
+        if (await frageLoeschen(`Prüfungssimulation vom ${datum(sim.datum)} löschen?`)) {
+          karte.simulationLoeschen(id, simId); location.hash = `#/s/${id}/pruefung`;
+        }
+      } }, "Diese Simulation löschen")));
+    app.replaceChildren(
+      el("header", { class: "kopf" },
+        el("button", { onclick: () => { location.hash = `#/s/${id}/pruefung`; }, "aria-label": "Zurück zur Prüfungskarte" }, "‹ Zurück"),
+        el("h1", {}, s.name),
+        el("span", {})),
+      el("div", { class: "inhalt" }, inhalt));
   }
 
   /** Ganze Zahl von 1 bis 99 abfragen, null bei Abbruch oder Unsinn. */
@@ -402,19 +491,21 @@
    * Erzeugt die Karte als PDF-Datei (pdf.js) und gibt sie weiter.
    * window.print() geht in installierten Web-Apps auf dem iPhone nicht – eine Datei überall.
    */
-  async function pdfErstellen(s, kartenId) {
+  async function pdfErstellen(s, kartenId, simId) {
     const istPruefung = kartenId === "pruefung";
-    const { fertig, gesamt } = karte.fortschritt(s.id, { karte: kartenId });
+    simId = simId || undefined;
+    const { fertig, gesamt } = karte.fortschritt(s.id, { karte: kartenId }, simId);
     const heute = new Date();
     const titel = istPruefung ? "Prüfungsvorbereitung" : "Ausbildungsdiagrammkarte";
-    let info = `Stand: ${heute.toLocaleDateString("de-DE")} · ${fertig} von ${gesamt} Punkten ` +
-      (istPruefung ? "erledigt" : "beherrscht");
+    let info = `Stand: ${datum(heute)} · Ausbildung seit ${tagText(s.beginn)} · ` +
+      `${fertig} von ${gesamt} Punkten ` + (istPruefung ? "erledigt" : "beherrscht");
     let ergebnis;
     if (istPruefung) {
-      const e = karte.pruefungsErgebnis(s.id);
+      const e = karte.pruefungsErgebnis(s.id, simId);
       const t = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch nicht bewertet" }[e.status];
+      const vom = e.datum ? ` vom ${datum(e.datum)}` : "";
       ergebnis = {
-        text: `Prüfungssimulation: ${t} – ${e.schwer} schwere, ${e.leicht} leichte Fehler (Grenze ${e.grenze})` +
+        text: `Prüfungssimulation${vom}: ${t} – ${e.schwer} schwere, ${e.leicht} leichte Fehler (Grenze ${e.grenze})` +
           (e.offen ? ` · ${e.offen} nicht geprüft` : ""),
         farbe: { bestanden: "gruen", nicht_bestanden: "rot" }[e.status],
       };
@@ -428,8 +519,8 @@
         name: kat.name,
         spaltenName: kat.art === "ampel" ? "Bewertung" : "Stand",
         punkte: kat.punkte.map((p) => p.art === "ampel"
-          ? { name: p.name, wert: AMPEL[karte.stufe(s.id, p.id)],
-            farbe: ["", "gruen", "gelb", "rot"][karte.stufe(s.id, p.id)] }
+          ? { name: p.name, wert: AMPEL[karte.stufe(s.id, p.id, simId)],
+            farbe: ["", "gruen", "gelb", "rot"][karte.stufe(s.id, p.id, simId)] }
           : (p.art === "haken" || p.art === "zaehler")
           // Haken und Zähler: ein Text über alle Stufen-Spalten
           ? { name: p.name, wert: anzeige(s, p).text.replace(" / ", " von "), erledigt: karte.erledigt(s.id, p.id) }
@@ -437,7 +528,7 @@
       })),
     });
     const dateiname = `${istPruefung ? "Pruefungsvorbereitung" : "Ausbildungskarte"}_` +
-      `${dateinamenTeil(s.name)}_${heute.toISOString().slice(0, 10)}.pdf`;
+      `${dateinamenTeil(s.name)}_${Ausbildungskarte.tagSchluessel(simId ? new Date(karte.simulation(s.id, simId).datum) : heute)}.pdf`;
     try {
       await dateiWeitergeben(new File([bytes], dateiname, { type: "application/pdf" }), `${titel} – ${s.name}`);
     } catch (e) {
@@ -676,10 +767,12 @@
 
   function render() {
     if (gesperrt) { zeigeSperre(); letzteAnsicht = "sperre"; return; }
-    const treffer = location.hash.match(/^#\/s\/([^/]+)(\/pruefung)?$/);
+    const treffer = location.hash.match(/^#\/s\/([^/]+)(\/pruefung(?:\/([^/]+))?)?$/);
     const ansicht = treffer ? "s:" + treffer[1] + (treffer[2] || "") : "liste";
     const scroll = ansicht === letzteAnsicht ? window.scrollY : 0;
-    if (treffer) zeigeSchueler(treffer[1], treffer[2] ? "pruefung" : "ausbildung"); else zeigeListe();
+    if (treffer && treffer[3]) zeigeSimulation(treffer[1], treffer[3]);
+    else if (treffer) zeigeSchueler(treffer[1], treffer[2] ? "pruefung" : "ausbildung");
+    else zeigeListe();
     letzteAnsicht = ansicht;
     window.scrollTo(0, scroll);
   }

@@ -201,6 +201,18 @@ button { font: inherit; cursor: pointer; }
 .ergebnis-nicht_bestanden { background: #fbe1e1; }
 .ergebnis-nicht_bestanden strong { color: #a62b2b; }
 .ergebnis .link { padding-left: 0; }
+.ergebnis-datum { font-size: 14px; font-weight: 600; color: var(--leise); margin-bottom: 2px; }
+.ergebnis-tipp { margin: 10px 0 8px; font-size: 14px; color: var(--leise); }
+.link.klein { padding: 0; font-size: 15px; color: var(--kopf); text-decoration: underline; text-underline-offset: 2px; }
+.simulationen .name small { color: var(--leise); font-weight: 400; }
+.stufe.sim-bestanden { background: #dff1e5; color: #1d6b37; }
+.stufe.sim-nicht_bestanden { background: #fbe1e1; color: #a62b2b; }
+.stufe.sim-offen { background: #eceef2; color: var(--leise); }
+.stufe.ampel-wert { min-width: 0; }
+.stufe.ampel-wert.a1 { background: var(--a1); color: #fff; }
+.stufe.ampel-wert.a2 { background: var(--a2); color: #3b2f00; }
+.stufe.ampel-wert.a3 { background: var(--a3); color: #fff; }
+.stufe.ampel-wert.a0 { background: #eceef2; color: var(--leise); }
 .stufe-0 { background: var(--s0); }
 .stufe-1 { background: var(--s1); }
 .stufe-2 { background: var(--s2); }

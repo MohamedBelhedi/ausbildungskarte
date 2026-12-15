@@ -132,7 +132,7 @@ const ALTE_DATEN = {
 
 test("Alte Daten werden übernommen und um die Prüfungskarte ergänzt", () => {
   const { karte, speicher } = neueKarte(JSON.parse(JSON.stringify(ALTE_DATEN)));
-  assert.strictEqual(karte.daten.version, 4);
+  assert.strictEqual(karte.daten.version, 5);
   assert.ok(karte.kategorien("pruefung").some((k) => k.art === "ampel"));
   // Neue Kategorien an passender Stelle ergänzt, eigene bleiben
   assert.deepStrictEqual(namen(karte, "ausbildung"), ["Grundaufgaben", "Verkehrsbeobachtung", "Sonderfahrt Überland",
@@ -200,11 +200,14 @@ test("Ampel: Fehler zählen und Ergebnis berechnen", () => {
   e = karte.pruefungsErgebnis(s.id);
   assert.deepStrictEqual([e.status, e.offen], ["bestanden", 1]);
 
-  // Neue Simulation: Bewertungen weg, Voraussetzungen bleiben
+  // Neue Simulation: leere Bewertung, die alte bleibt gespeichert, Voraussetzungen bleiben
   const sehtest = karte.kategorien("pruefung")[0].punkte[0];
   karte.stufeWeiter(s.id, sehtest.id);
-  karte.bewertungZuruecksetzen(s.id);
+  const alt = karte.simulationHeute(s.id);
+  karte.neueSimulation(s.id);
   assert.deepStrictEqual([karte.pruefungsErgebnis(s.id).offen, karte.pruefungsErgebnis(s.id).status], [16, "offen"]);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id, alt.id).status, "bestanden");
+  assert.strictEqual(karte.simulationen(s.id).length, 2);
   assert.ok(karte.erledigt(s.id, sehtest.id));
 });
 
@@ -221,7 +224,7 @@ test("Daten der Version 2: Prüfungs-Stufen werden zur Ampel", () => {
   s.stand[ausb.id] = 2;
 
   const { karte } = neueKarte(JSON.parse(JSON.stringify(v2.daten)));
-  assert.strictEqual(karte.daten.version, 4);
+  assert.strictEqual(karte.daten.version, 5);
   assert.strictEqual(karte.fehlerGrenze, 4);
   assert.strictEqual(karte.punkt(p1.id).art, "ampel");
   assert.strictEqual(karte.stufe(s.id, p1.id), GRUEN);
@@ -273,7 +276,7 @@ test("Ausbildungskarte: Verkehrsbeobachtung und Sonderfahrten mit Inhalten", () 
   for (const k of karte.kategorien("ausbildung")) assert.strictEqual(k.art, "stufen");
 });
 
-test("Version 3 → 4: neue Kategorien ergänzt, nichts doppelt, Daten bleiben", () => {
+test("Version 3 → 5: neue Kategorien ergänzt, nichts doppelt, Daten bleiben", () => {
   const { karte: v3 } = neueKarte();
   // Zustand wie Version 3 herstellen
   const neu = ["Verkehrsbeobachtung", "Sonderfahrt Überland", "Sonderfahrt Autobahn", "Sonderfahrt Dämmerung / Dunkelheit", "Vorfahrt & Lichtzeichen"];
@@ -287,7 +290,7 @@ test("Version 3 → 4: neue Kategorien ergänzt, nichts doppelt, Daten bleiben",
   v3.ampelSetzen(s.id, fa.id, GELB);
 
   const { karte, speicher } = neueKarte(JSON.parse(JSON.stringify(v3.daten)));
-  assert.strictEqual(karte.daten.version, 4);
+  assert.strictEqual(karte.daten.version, 5);
   assert.deepStrictEqual(namen(karte, "ausbildung"), ["Grundaufgaben", "Verkehrsbeobachtung", "Kreuzungen & Vorfahrt",
     "Abbiegen", "Bahnübergänge", "Sonderfahrt Überland", "Sonderfahrt Autobahn", "Sonderfahrt Dämmerung / Dunkelheit",
     "Besonderheiten der Stadt"]);
@@ -298,4 +301,74 @@ test("Version 3 → 4: neue Kategorien ergänzt, nichts doppelt, Daten bleiben",
   // Erneut laden: nichts doppelt
   karte.speichern();
   assert.strictEqual(new Karte(speicher).kategorien().length, karte.kategorien().length);
+});
+
+test("Prüfungssimulationen: jeden Tag eine neue mit aktuellem Datum, alte bleiben", () => {
+  const { karte, speicher } = neueKarte();
+  let jetzt = new Date(2026, 11, 14, 16, 30);
+  karte.jetzt = () => jetzt;
+  const s = karte.schuelerHinzufuegen("Zadoo", "2026-10-01");
+  assert.strictEqual(s.beginn, "2026-10-01");
+  const ampel = karte.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art === "ampel");
+  const reifMachen = () => karte.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art !== "ampel")
+    .forEach((p) => { while (!karte.erledigt(s.id, p.id)) karte.stufeWeiter(s.id, p.id); });
+  reifMachen();
+
+  // Gestern: noch keine Simulation – erstes Antippen legt sie mit Datum an
+  assert.strictEqual(karte.simulationHeute(s.id), null);
+  karte.ampelSetzen(s.id, ampel[0].id, ROT);
+  const gestern = karte.simulationHeute(s.id);
+  assert.strictEqual(new Date(gestern.datum).getDate(), 14);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "nicht_bestanden");
+  assert.strictEqual(karte.pruefungsreif(s.id), false);
+
+  // Heute: Karte ist leer, gestern bleibt gespeichert und zählt noch für „prüfungsreif“
+  jetzt = new Date(2026, 11, 15, 9, 0);
+  assert.strictEqual(karte.simulationHeute(s.id), null);
+  assert.strictEqual(karte.stufe(s.id, ampel[0].id), 0);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "offen");
+  assert.strictEqual(karte.stufe(s.id, ampel[0].id, gestern.id), ROT);
+  assert.strictEqual(karte.pruefungsreif(s.id), false);
+  karte.ampelSetzen(s.id, ampel[0].id, ROT); // nochmal Rot heute: neue Simulation, nicht Abwahl von gestern
+  assert.strictEqual(karte.stufe(s.id, ampel[0].id), ROT);
+  karte.ampelSetzen(s.id, ampel[0].id, GRUEN);
+  karte.ampelSetzen(s.id, ampel[1].id, GRUEN);
+  const heute = karte.simulationHeute(s.id);
+  assert.notStrictEqual(heute.id, gestern.id);
+  assert.strictEqual(new Date(heute.datum).getDate(), 15);
+  assert.deepStrictEqual(karte.simulationen(s.id).map((x) => x.id), [heute.id, gestern.id]);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id, gestern.id).status, "nicht_bestanden");
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "bestanden");
+  assert.strictEqual(karte.pruefungsreif(s.id), true);
+
+  // Zweite Simulation am selben Tag; leer zählt nicht für „prüfungsreif“
+  karte.neueSimulation(s.id);
+  assert.strictEqual(karte.simulationen(s.id).length, 3);
+  assert.strictEqual(karte.pruefungsErgebnis(s.id).status, "offen");
+  assert.strictEqual(karte.pruefungsreif(s.id), true);
+
+  // Löschen einer alten Simulation; nach Neuladen alles noch da
+  karte.simulationLoeschen(s.id, gestern.id);
+  const neu = new Karte(speicher);
+  assert.strictEqual(neu.simulationen(s.id).length, 2);
+  assert.strictEqual(neu.pruefungsErgebnis(s.id, heute.id).ohneFehler, 2);
+});
+
+test("Ausbildungsbeginn: vom Fahrlehrer einstellbar, alte Daten bekommen das Anlagedatum", () => {
+  const { karte } = neueKarte();
+  karte.jetzt = () => new Date(2026, 11, 15, 10, 0);
+  const s = karte.schuelerHinzufuegen("A");
+  assert.strictEqual(s.beginn, "2026-12-15");
+  karte.beginnSetzen(s.id, "2026-09-03");
+  assert.strictEqual(karte.schuelerById(s.id).beginn, "2026-09-03");
+  assert.throws(() => karte.beginnSetzen(s.id, "3.9.2026"), /Ungültiges Datum/);
+
+  const alt = JSON.parse(JSON.stringify(karte.daten));
+  alt.version = 4;
+  delete alt.schueler[0].beginn;
+  delete alt.schueler[0].simulationen;
+  alt.schueler[0].angelegt = new Date(2026, 7, 20, 12).toISOString();
+  const { karte: k2 } = neueKarte(alt);
+  assert.strictEqual(k2.schueler[0].beginn, "2026-08-20");
+  assert.deepStrictEqual(k2.schueler[0].simulationen, []);
 });

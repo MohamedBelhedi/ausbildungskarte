@@ -1,13 +1,18 @@
 /**
  * Datenmodell der Ausbildungsdiagrammkarte – ohne Oberfläche, damit es testbar ist.
  *
- * Gespeichertes Format (Version 4):
+ * Gespeichertes Format (Version 5):
  * {
- *   version: 4,
+ *   version: 5,
  *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
  *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, art, ziel? }] }],
- *   schueler:   [{ id, name, angelegt, stand: { <punktId>: Zahl } }]
+ *   schueler:   [{ id, name, angelegt, beginn: "JJJJ-MM-TT", stand: { <punktId>: Zahl },
+ *                  simulationen: [{ id, datum, bewertung: { <punktId>: Ampelwert } }] }]
  * }
+ *
+ * Ampel-Bewertungen gehören zu einer Prüfungssimulation mit Datum. Bewertet wird immer die
+ * Simulation von heute; gibt es heute noch keine, wird beim ersten Antippen eine neue angelegt.
+ * Frühere Simulationen bleiben gespeichert.
  *
  * Es gibt zwei Karten pro Schüler: „Ausbildung“ und „Prüfungsvorbereitung“.
  * Die Kategorien sind die Vorlage des Fahrlehrers und gelten für alle Schüler.
@@ -144,7 +149,7 @@
 
   function standardDaten() {
     return {
-      version: 4,
+      version: 5,
       einstellungen: { fehlerGrenze: STANDARD_FEHLERGRENZE },
       kategorien: [...standardKategorien("ausbildung"), ...standardKategorien("pruefung")],
       schueler: [],
@@ -211,9 +216,38 @@
       }
       d.version = 4;
     }
+    if (d.version < 5) {
+      // Ausbildungsbeginn und Prüfungssimulationen mit Datum.
+      // Bisherige Ampel-Bewertungen werden zur Simulation von heute.
+      const ampelIds = new Set(d.kategorien.flatMap((k) => k.punkte).filter((p) => p.art === "ampel").map((p) => p.id));
+      for (const s of d.schueler) {
+        const bewertung = {};
+        for (const id of Object.keys(s.stand)) {
+          if (ampelIds.has(id)) { bewertung[id] = s.stand[id]; delete s.stand[id]; }
+        }
+        if (!Array.isArray(s.simulationen)) s.simulationen = [];
+        if (Object.keys(bewertung).length) s.simulationen.push({ id: neueId(), datum: new Date().toISOString(), bewertung });
+      }
+      d.version = 5;
+    }
+    for (const s of d.schueler) {
+      if (!Array.isArray(s.simulationen)) s.simulationen = [];
+      if (!gueltigesDatum(s.beginn)) s.beginn = tagSchluessel(s.angelegt ? new Date(s.angelegt) : new Date());
+    }
     d.einstellungen = d.einstellungen || {};
     if (!Number.isInteger(d.einstellungen.fehlerGrenze)) d.einstellungen.fehlerGrenze = STANDARD_FEHLERGRENZE;
     return d;
+  }
+
+  /** Datum als "JJJJ-MM-TT" in Ortszeit (ein Kalendertag). */
+  function tagSchluessel(d) {
+    if (isNaN(d)) d = new Date();
+    const zwei = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+  }
+
+  function gueltigesDatum(t) {
+    return typeof t === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(new Date(t + "T12:00:00"));
   }
 
   class Karte {
@@ -224,6 +258,8 @@
       this.speicher = speicher;
       const geladen = speicher.laden();
       this.daten = gueltig(geladen) ? migrieren(geladen) : standardDaten();
+      /** Aktuelle Zeit – in Tests ersetzbar. */
+      this.jetzt = () => new Date();
     }
 
     speichern() {
@@ -295,7 +331,10 @@
     }
 
     _standEntfernen(punktId) {
-      this.schueler.forEach((s) => { delete s.stand[punktId]; });
+      this.schueler.forEach((s) => {
+        delete s.stand[punktId];
+        s.simulationen.forEach((sim) => { delete sim.bewertung[punktId]; });
+      });
     }
 
     // ---------- Schüler ----------
@@ -304,8 +343,12 @@
 
     schuelerById(id) { return this.schueler.find((s) => s.id === id); }
 
-    schuelerHinzufuegen(name) {
-      const s = { id: neueId(), name: name.trim(), angelegt: new Date().toISOString(), stand: {} };
+    schuelerHinzufuegen(name, beginn) {
+      const jetzt = this.jetzt();
+      const s = {
+        id: neueId(), name: name.trim(), angelegt: jetzt.toISOString(),
+        beginn: gueltigesDatum(beginn) ? beginn : tagSchluessel(jetzt), stand: {}, simulationen: [],
+      };
       this.schueler.push(s);
       this.speichern();
       return s;
@@ -316,21 +359,88 @@
       this.speichern();
     }
 
+    /** Ausbildungsbeginn ("JJJJ-MM-TT") – trägt der Fahrlehrer selbst ein. */
+    beginnSetzen(id, beginn) {
+      if (!gueltigesDatum(beginn)) throw new Error("Ungültiges Datum.");
+      this.schuelerById(id).beginn = beginn;
+      this.speichern();
+    }
+
     schuelerLoeschen(id) {
       this.daten.schueler = this.schueler.filter((s) => s.id !== id);
       this.speichern();
     }
 
-    /** Gespeicherter Wert eines Punktes (Stufe, Haken oder Anzahl). */
-    stufe(schuelerId, punktId) {
-      return this.schuelerById(schuelerId).stand[punktId] || 0;
+    /**
+     * Gespeicherter Wert eines Punktes (Stufe, Haken oder Anzahl).
+     * Ampel-Punkte: Bewertung in der Simulation von heute (oder der angegebenen Simulation).
+     */
+    stufe(schuelerId, punktId, simId) {
+      const s = this.schuelerById(schuelerId);
+      if ((this.punkt(punktId) || {}).art === "ampel") {
+        const sim = simId ? this.simulation(schuelerId, simId) : this.simulationHeute(schuelerId);
+        return (sim && sim.bewertung[punktId]) || 0;
+      }
+      return s.stand[punktId] || 0;
     }
 
     _setzen(schuelerId, punktId, wert) {
       const s = this.schuelerById(schuelerId);
-      if (wert > 0) s.stand[punktId] = wert; else delete s.stand[punktId];
+      let ziel = s.stand;
+      if ((this.punkt(punktId) || {}).art === "ampel") {
+        // Bewertet wird immer heute: gibt es noch keine Simulation von heute, beginnt eine neue.
+        const sim = this.simulationHeute(schuelerId) || (wert > 0 ? this._simulationAnlegen(s) : null);
+        if (!sim) return wert;
+        ziel = sim.bewertung;
+      }
+      if (wert > 0) ziel[punktId] = wert; else delete ziel[punktId];
       this.speichern();
       return wert;
+    }
+
+    // ---------- Prüfungssimulationen ----------
+
+    /** Alle Simulationen, neueste zuerst. */
+    simulationen(schuelerId) {
+      return [...this.schuelerById(schuelerId).simulationen].reverse();
+    }
+
+    simulation(schuelerId, simId) {
+      return this.schuelerById(schuelerId).simulationen.find((x) => x.id === simId);
+    }
+
+    /** Die neueste Simulation, wenn sie von heute ist – sonst null. */
+    simulationHeute(schuelerId) {
+      const liste = this.schuelerById(schuelerId).simulationen;
+      const letzte = liste[liste.length - 1];
+      return letzte && tagSchluessel(new Date(letzte.datum)) === tagSchluessel(this.jetzt()) ? letzte : null;
+    }
+
+    _simulationAnlegen(s) {
+      const sim = { id: neueId(), datum: this.jetzt().toISOString(), bewertung: {} };
+      s.simulationen.push(sim);
+      return sim;
+    }
+
+    /** Neue Simulation mit heutigem Datum beginnen. Frühere bleiben gespeichert. */
+    neueSimulation(schuelerId) {
+      const s = this.schuelerById(schuelerId);
+      const letzte = s.simulationen[s.simulationen.length - 1];
+      // Eine noch leere Simulation wird nur neu datiert, nicht verdoppelt.
+      if (letzte && !Object.keys(letzte.bewertung).length) {
+        letzte.datum = this.jetzt().toISOString();
+        this.speichern();
+        return letzte;
+      }
+      const sim = this._simulationAnlegen(s);
+      this.speichern();
+      return sim;
+    }
+
+    simulationLoeschen(schuelerId, simId) {
+      const s = this.schuelerById(schuelerId);
+      s.simulationen = s.simulationen.filter((x) => x.id !== simId);
+      this.speichern();
     }
 
     /**
@@ -359,9 +469,9 @@
       return this._setzen(schuelerId, punktId, Math.max(0, this.stufe(schuelerId, punktId) - 1));
     }
 
-    erledigt(schuelerId, punktId) {
+    erledigt(schuelerId, punktId, simId) {
       const p = this.punkt(punktId);
-      const wert = this.stufe(schuelerId, punktId);
+      const wert = this.stufe(schuelerId, punktId, simId);
       if (!p) return false;
       if (p.art === "zaehler") return wert >= p.ziel;
       if (p.art === "haken") return wert >= 1;
@@ -389,9 +499,11 @@
      *   - sonst bestanden, sobald mindestens ein Punkt bewertet ist.
      *     Nicht geprüfte Punkte (in der Fahrt nicht vorgekommen) zählen nicht mit.
      *   - noch gar nichts bewertet → offen
+     * Ohne simId: die Simulation von heute.
      */
-    pruefungsErgebnis(schuelerId) {
-      const werte = this._ampelPunkte().map((p) => this.stufe(schuelerId, p.id));
+    pruefungsErgebnis(schuelerId, simId) {
+      const sim = simId ? this.simulation(schuelerId, simId) : this.simulationHeute(schuelerId);
+      const werte = this._ampelPunkte().map((p) => (sim && sim.bewertung[p.id]) || 0);
       const zaehle = (w) => werte.filter((x) => x === w).length;
       const e = {
         ohneFehler: zaehle(GRUEN), leicht: zaehle(GELB), schwer: zaehle(ROT),
@@ -399,29 +511,32 @@
       };
       e.status = e.schwer > 0 || e.leicht >= e.grenze ? "nicht_bestanden"
         : e.offen === e.gesamt ? "offen" : "bestanden";
+      e.datum = sim ? sim.datum : null;
       return e;
     }
 
-    /** Prüfungsreif: alle Voraussetzungen und Sonderfahrten erledigt und die Simulation bestanden. */
-    pruefungsreif(schuelerId) {
-      const uebrige = this.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art !== "ampel");
-      return uebrige.every((p) => this.erledigt(schuelerId, p.id)) &&
-        this.pruefungsErgebnis(schuelerId).status === "bestanden";
+    /** Die neueste Simulation, in der schon etwas bewertet ist (auch von früheren Tagen). */
+    letzteBewerteteSimulation(schuelerId) {
+      return this.simulationen(schuelerId).find((x) => Object.keys(x.bewertung).length) || null;
     }
 
-    /** Ampel-Bewertungen eines Schülers löschen, z. B. vor der nächsten Prüfungssimulation. */
-    bewertungZuruecksetzen(schuelerId) {
-      const s = this.schuelerById(schuelerId);
-      this._ampelPunkte().forEach((p) => { delete s.stand[p.id]; });
-      this.speichern();
+    /**
+     * Prüfungsreif: alle Voraussetzungen und Sonderfahrten erledigt und
+     * die letzte bewertete Simulation bestanden.
+     */
+    pruefungsreif(schuelerId) {
+      const uebrige = this.kategorien("pruefung").flatMap((k) => k.punkte).filter((p) => p.art !== "ampel");
+      const letzte = this.letzteBewerteteSimulation(schuelerId);
+      return uebrige.every((p) => this.erledigt(schuelerId, p.id)) && !!letzte &&
+        this.pruefungsErgebnis(schuelerId, letzte.id).status === "bestanden";
     }
 
     /** { fertig, gesamt } für eine Kategorie (katId) oder eine ganze Karte ({ karte }) */
-    fortschritt(schuelerId, auswahl) {
+    fortschritt(schuelerId, auswahl, simId) {
       const kats = typeof auswahl === "string" ? [this.kategorie(auswahl)]
         : this.kategorien(auswahl && auswahl.karte);
       const punkte = kats.flatMap((k) => k.punkte);
-      const fertig = punkte.filter((p) => this.erledigt(schuelerId, p.id)).length;
+      const fertig = punkte.filter((p) => this.erledigt(schuelerId, p.id, simId)).length;
       return { fertig, gesamt: punkte.length };
     }
 
@@ -441,7 +556,9 @@
     }
   }
 
-  const api = { Karte, STUFEN, BEHERRSCHT, AMPEL, GRUEN, GELB, ROT, KARTEN, standardDaten, gueltig, migrieren };
+  const api = {
+    Karte, STUFEN, BEHERRSCHT, AMPEL, GRUEN, GELB, ROT, KARTEN, standardDaten, gueltig, migrieren, tagSchluessel,
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else global.Ausbildungskarte = api;
 })(typeof window !== "undefined" ? window : globalThis);
