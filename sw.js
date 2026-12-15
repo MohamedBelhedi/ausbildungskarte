@@ -4,7 +4,7 @@
  * CACHE hochzählen: dann werden die Dateien neu geladen.
  * Die Daten der Fahrschüler liegen nicht hier, sondern im localStorage.
  */
-const CACHE = "ausbildungskarte-v9";
+const CACHE = "ausbildungskarte-v10";
 const DATEIEN = [
   "./", "./index.html", "./style.css", "./karte.js", "./pin.js", "./pdf.js", "./app.js", "./manifest.webmanifest",
   "./impressum.html", "./datenschutz.html",
@@ -12,7 +12,10 @@ const DATEIEN = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(DATEIEN)).then(() => self.skipWaiting()));
+  // cache: "reload" – sonst kämen ggf. alte Dateien aus dem HTTP-Zwischenspeicher des Browsers.
+  event.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(DATEIEN.map((d) => new Request(d, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {

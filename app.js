@@ -229,8 +229,8 @@
       el("div", { class: "gesamt" },
         el("div", { class: "zeile" },
           el("span", {}, `${fertig} von ${gesamt} ${istPruefung ? "erledigt" : "beherrscht"}`),
-          el("button", { class: "link klein", "aria-label": "Ausbildungsbeginn ändern", onclick: () => beginnAendern(s) },
-            `Ausbildung seit ${tagText(s.beginn)}`)),
+          !istPruefung && el("button", { class: "link klein", "aria-label": "Ausbildungsbeginn ändern",
+            onclick: () => beginnAendern(s) }, `Ausbildung seit ${tagText(s.beginn)}`)),
         balken(fertig, gesamt)),
       bereit && el("div", { class: "bereit-hinweis" }, "Alles erledigt und Simulation bestanden – bereit für die Prüfung."),
       istPruefung && ergebnisKasten(s, null),
@@ -259,7 +259,7 @@
           const n = await frageText("Name ändern", "Vor- und Nachname", s.name);
           if (n) { karte.schuelerUmbenennen(id, n); render(); }
         } }, "Namen ändern"),
-        el("button", { class: "knopf grau voll", onclick: () => beginnAendern(s) }, "Ausbildungsbeginn ändern"),
+        !istPruefung && el("button", { class: "knopf grau voll", onclick: () => beginnAendern(s) }, "Ausbildungsbeginn ändern"),
         el("button", { class: "knopf rot voll", onclick: async () => {
           if (await frageLoeschen(`Fahrschüler „${s.name}“ mit allen Einträgen löschen?`)) {
             karte.schuelerLoeschen(id); bearbeiten = false; location.hash = "#/";
@@ -800,6 +800,22 @@
   render();
 
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    // Neue Version: sobald der neue Service Worker übernimmt, einmal neu laden.
+    // (Nur wenn vorher schon einer aktiv war – beim allerersten Start nicht.)
+    const hatteAlten = !!navigator.serviceWorker.controller;
+    let neuGeladen = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hatteAlten || neuGeladen || dialog.open) return;
+      neuGeladen = true;
+      location.reload();
+    });
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+        // Installierte Web-Apps (v. a. iPhone) suchen selten selbst nach Updates.
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") reg.update().catch(() => {});
+        });
+      }).catch(() => {});
+    });
   }
 })();
