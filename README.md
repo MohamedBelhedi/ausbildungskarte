@@ -44,6 +44,11 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
   als PDF teilen und unter *Bearbeiten* einzeln löschen. *Weitere Prüfungssimulation starten* beginnt eine zweite
   am selben Tag. *Datum ändern* trägt den richtigen Tag nach, wenn eine Fahrt später eingetragen wurde.
   Bewertungen aus Versionen vor dem Datum werden als frühere Simulation „Datum unbekannt“ übernommen.
+- **Praktische Prüfung (beim Prüfer):** auf der Prüfungskarte unten „+ Praktische Prüfung eintragen“. Es entsteht eine
+  eigene Karte mit Prüfungstag und allen Bewertungspunkten der Prüfungskarte, auch eigenen Kategorien wie Strecken der
+  Stadt. Fehler werden wie bei der Simulation gezählt; „Ergebnis laut Prüfer“ hat Vorrang. Bei einer Wiederholung kommt
+  eine weitere Karte dazu (1., 2. … praktische Prüfung), die alte bleibt. Spätere Änderungen an der Vorlage ändern
+  angelegte Prüfungen nicht. In der Schülerliste steht danach „Prüfung bestanden ✓“.
 - **Kategorie in die andere Karte kopieren:** unter *Bearbeiten* „In Ausbildung kopieren“ bzw. „In Prüfung kopieren“,
   z. B. für eigene Strecken der Stadt. Gibt es die Kategorie dort schon, werden nur fehlende Punkte ergänzt.
 - **Ausbildungsbeginn:** trägt der Fahrlehrer beim Anlegen ein. Antippen von „Ausbildung seit …“ ändert ihn.

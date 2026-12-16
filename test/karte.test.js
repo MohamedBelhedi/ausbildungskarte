@@ -430,3 +430,52 @@ test("Eigene Kategorie in die andere Karte kopieren", () => {
   assert.deepStrictEqual([pr.kategorie.art, pr.kategorie.punkte[0].art], ["ampel", "ampel"]);
   assert.throws(() => karte.kategorieKopieren(ausb.id, "ausbildung"), /Zielkarte/);
 });
+
+test("Praktische Prüfung: eigene Karte mit allen Punkten, alte bleiben", () => {
+  const { karte, speicher } = neueKarte();
+  const porta = karte.kategorieHinzufuegen("Porta", "pruefung");
+  ["Hausberge strecken", "Tunnel"].forEach((n) => karte.punktHinzufuegen(porta.id, n));
+  karte.kategorieHinzufuegen("Leer", "pruefung"); // ohne Punkte – wird nicht übernommen
+  const s = karte.schuelerHinzufuegen("Gomez");
+  karte.ampelSetzen(s.id, porta.punkte[0].id, ROT); // Simulation – zählt nicht für die Prüfung
+
+  const p1 = karte.pruefungAnlegen(s.id, "2026-12-16");
+  const namen = p1.kategorien.map((k) => k.name);
+  assert.deepStrictEqual(namen, ["Vorfahrt & Lichtzeichen", "Fahraufgaben der Prüfung", "Fahrkompetenzen", "Porta"]);
+  assert.deepStrictEqual(p1.kategorien[3].punkte.map((x) => x.name), ["Hausberge strecken", "Tunnel"]);
+  assert.ok(p1.kategorien[0].hinweis.includes("nicht bestanden"));
+  let e = karte.pruefungAuswertung(s.id, p1.id);
+  assert.deepStrictEqual([e.status, e.gesamt, e.versuch, e.schwer], ["offen", 18, 1, 0]);
+
+  karte.pruefungBewerten(s.id, p1.id, porta.punkte[1].id, GRUEN);
+  assert.strictEqual(karte.pruefungAuswertung(s.id, p1.id).status, "bestanden");
+  karte.pruefungBewerten(s.id, p1.id, porta.punkte[0].id, ROT);
+  e = karte.pruefungAuswertung(s.id, p1.id);
+  assert.deepStrictEqual([e.status, e.berechnet, e.vomPruefer], ["nicht_bestanden", "nicht_bestanden", false]);
+  karte.pruefungErgebnisSetzen(s.id, p1.id, "bestanden");
+  assert.deepStrictEqual([karte.pruefungAuswertung(s.id, p1.id).status, karte.pruefungAuswertung(s.id, p1.id).vomPruefer], ["bestanden", true]);
+  karte.pruefungErgebnisSetzen(s.id, p1.id, "nicht_bestanden");
+  assert.strictEqual(karte.fuehrerscheinBestanden(s.id), false);
+
+  // Vorlage ändern: angelegte Prüfung bleibt wie sie ist
+  karte.punktHinzufuegen(porta.id, "Neesen");
+  karte.punktUmbenennen(porta.id, porta.punkte[0].id, "Hausberge");
+  assert.strictEqual(karte.pruefungById(s.id, p1.id).kategorien[3].punkte.length, 2);
+  assert.strictEqual(karte.pruefungById(s.id, p1.id).kategorien[3].punkte[0].name, "Hausberge strecken");
+
+  // Wiederholung: zweite Karte, neue Punkte drin, erste bleibt
+  const p2 = karte.pruefungAnlegen(s.id, "2027-01-20");
+  assert.strictEqual(p2.kategorien[3].punkte.length, 3);
+  assert.deepStrictEqual(karte.pruefungen(s.id).map((x) => x.id), [p1.id, p2.id]);
+  assert.strictEqual(karte.pruefungAuswertung(s.id, p2.id).versuch, 2);
+  karte.pruefungErgebnisSetzen(s.id, p2.id, "bestanden");
+  assert.strictEqual(karte.fuehrerscheinBestanden(s.id), true);
+
+  karte.pruefungDatumSetzen(s.id, p2.id, "2026-12-01");
+  assert.strictEqual(karte.pruefungAuswertung(s.id, p2.id).versuch, 1);
+  const neu = new Karte(speicher);
+  assert.strictEqual(neu.pruefungen(s.id).length, 2);
+  neu.pruefungLoeschen(s.id, p1.id);
+  assert.strictEqual(neu.pruefungen(s.id).length, 1);
+  assert.throws(() => neu.pruefungAnlegen(s.id, "16.12.2026"), /Ungültiges Datum/);
+});

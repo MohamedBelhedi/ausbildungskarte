@@ -4,6 +4,7 @@
  *                             #/s/<id>                    → Ausbildungskarte eines Schülers
  *                             #/s/<id>/pruefung           → Prüfungskarte (Simulation von heute)
  *                             #/s/<id>/pruefung/<simId>   → eine frühere Prüfungssimulation
+ *                             #/s/<id>/pp/<pruefId>       → Karte einer praktischen Prüfung
  */
 (function () {
   "use strict";
@@ -172,10 +173,11 @@
       const { fertig, gesamt } = karte.fortschritt(s.id, { karte: "ausbildung" });
       const pruefung = karte.fortschritt(s.id, { karte: "pruefung" });
       const bereit = karte.pruefungsreif(s.id);
+      const bestanden = karte.fuehrerscheinBestanden(s.id);
       kinder.push(el("button", { class: "schueler", onclick: () => { location.hash = "#/s/" + s.id; } },
         el("span", { class: "name" }, s.name,
-          el("small", { class: bereit ? "bereit" : "" },
-            bereit ? "Prüfungsreif" : `Prüfung ${pruefung.fertig}/${pruefung.gesamt}`)),
+          el("small", { class: bereit || bestanden ? "bereit" : "" },
+            bestanden ? "Prüfung bestanden ✓" : bereit ? "Prüfungsreif" : `Prüfung ${pruefung.fertig}/${pruefung.gesamt}`)),
         balken(fertig, gesamt),
         el("span", { class: "zahl" }, `${fertig}/${gesamt}`)));
     }
@@ -243,7 +245,7 @@
     ];
 
     for (const kat of karte.kategorien(kartenId)) inhalt.push(kategorieBlock(s, kat));
-    if (istPruefung) inhalt.push(fruehereSimulationen(s));
+    if (istPruefung) inhalt.push(praktischePruefungen(s), fruehereSimulationen(s));
 
     if (bearbeiten) {
       inhalt.push(el("div", { class: "menue" },
@@ -291,6 +293,19 @@
     return { text: STUFEN[wert], farbe: wert };
   }
 
+  /** Zeile mit OK / leicht / schwer; nochmal tippen entfernt die Bewertung. */
+  function ampelZeile(name, wert, setzen) {
+    const knopf = (farbe, kurz) => el("button", {
+      class: `ampel-knopf a${farbe}` + (wert === farbe ? " an" : ""),
+      "aria-pressed": wert === farbe ? "true" : "false",
+      "aria-label": `${name}: ${AMPEL[farbe]}`,
+      onclick: () => { setzen(farbe); render(); },
+    }, kurz);
+    return el("div", { class: "punkt" + (wert ? ` bewertet-${wert}` : "") },
+      el("span", { class: "name" }, name),
+      el("div", { class: "ampel" }, knopf(GRUEN, "OK"), knopf(GELB, "leicht"), knopf(ROT, "schwer")));
+  }
+
   function kategorieBlock(s, kat) {
     const { fertig, gesamt } = karte.fortschritt(s.id, kat.id);
     const kopf = el("div", { class: "kategorie-kopf" + (bearbeiten ? " bearbeiten" : "") },
@@ -329,16 +344,7 @@
       }
       if (p.art === "ampel") {
         // Ampel: je ein Knopf für grün / gelb / rot; nochmal tippen entfernt die Bewertung
-        const wert = karte.stufe(s.id, p.id);
-        const knopf = (farbe, kurz) => el("button", {
-          class: `ampel-knopf a${farbe}` + (wert === farbe ? " an" : ""),
-          "aria-pressed": wert === farbe ? "true" : "false",
-          "aria-label": `${p.name}: ${AMPEL[farbe]}`,
-          onclick: () => { karte.ampelSetzen(s.id, p.id, farbe); render(); },
-        }, kurz);
-        return el("div", { class: "punkt" + (wert ? ` bewertet-${wert}` : "") },
-          el("span", { class: "name" }, p.name),
-          el("div", { class: "ampel" }, knopf(GRUEN, "OK"), knopf(GELB, "leicht"), knopf(ROT, "schwer")));
+        return ampelZeile(p.name, karte.stufe(s.id, p.id), (farbe) => karte.ampelSetzen(s.id, p.id, farbe));
       }
       if (p.art === "zaehler") {
         // Zähler: eigene Knöpfe für − und +
@@ -483,6 +489,90 @@
       }));
   }
 
+  // ---------- Praktische Prüfungen (beim Prüfer) ----------
+
+  const pruefungTitel = (e) => `${e.versuch}. praktische Prüfung`;
+
+  function praktischePruefungen(s) {
+    const liste = karte.pruefungen(s.id);
+    return el("section", { class: "kategorie pruefungen" },
+      el("div", { class: "kategorie-kopf" },
+        el("h2", {}, "Praktische Prüfungen"),
+        el("span", { class: "zahl" }, liste.length)),
+      !liste.length && el("p", { class: "punkt-leer" },
+        "Am Prüfungstag eine Prüfungskarte anlegen. Alle Punkte dieser Karte werden übernommen, auch eigene."),
+      liste.map((p) => {
+        const e = karte.pruefungAuswertung(s.id, p.id);
+        return el("button", { class: "punkt", onclick: () => { location.hash = `#/s/${s.id}/pp/${p.id}`; } },
+          el("span", { class: "name" }, pruefungTitel(e), el("small", {}, ` · ${tagText(p.tag)}`)),
+          el("span", { class: `stufe sim-${e.status}` }, STATUS_TEXT[e.status]));
+      }),
+      el("button", { class: "knopf voll", onclick: async () => {
+        const t = await frageDatum("Praktische Prüfung", `Prüfungstag von „${s.name}“:`, heuteSchluessel());
+        if (!t) return;
+        const p = karte.pruefungAnlegen(s.id, t);
+        location.hash = `#/s/${s.id}/pp/${p.id}`;
+      } }, "+ Praktische Prüfung eintragen"));
+  }
+
+  function zeigePruefung(id, pruefId) {
+    const s = karte.schuelerById(id);
+    const p = s && karte.pruefungById(id, pruefId);
+    if (!p) { location.hash = s ? `#/s/${id}/pruefung` : "#/"; return; }
+    const e = karte.pruefungAuswertung(id, pruefId);
+    const grund = e.schwer > 0 ? "Schwerer Fehler"
+      : e.berechnet === "nicht_bestanden" ? `${e.leicht} leichte Fehler – Grenze ist ${e.grenze}`
+        : e.berechnet === "offen" ? "Fehler mit leicht oder schwer eintragen, gefahrene Punkte mit OK."
+          : e.offen ? `${e.offen} Punkte nicht geprüft – zählen nicht mit` : "Alle Punkte bewertet";
+    const prueferKnopf = (wert, text) => el("button", {
+      class: `pruefer-knopf ${wert}` + (p.ergebnis === wert ? " an" : ""),
+      "aria-pressed": p.ergebnis === wert ? "true" : "false",
+      onclick: () => { karte.pruefungErgebnisSetzen(id, pruefId, p.ergebnis === wert ? null : wert); render(); },
+    }, text);
+    const inhalt = [
+      el("div", { class: `ergebnis ergebnis-${e.status}` },
+        el("div", { class: "ergebnis-datum" }, `${pruefungTitel(e)} am ${tagText(p.tag)}`,
+          el("button", { class: "link klein datum-aendern", onclick: async () => {
+            const t = await frageDatum("Prüfungstag", "An welchem Tag war die Prüfung?", p.tag);
+            if (t) { karte.pruefungDatumSetzen(id, pruefId, t); render(); }
+          } }, "Datum ändern")),
+        el("div", { class: "ergebnis-kopf" },
+          el("strong", {}, STATUS_TEXT[e.status] + (e.vomPruefer ? " (laut Prüfer)" : "")),
+          el("span", {}, e.vomPruefer && e.berechnet !== e.status && e.berechnet !== "offen"
+            ? `Nach den eingetragenen Fehlern wäre es „${STATUS_TEXT[e.berechnet]}“.` : grund)),
+        el("div", { class: "ergebnis-zahlen" },
+          el("span", {}, el("b", {}, e.ohneFehler), " ohne Fehler"),
+          el("span", {}, el("b", {}, e.leicht), ` leicht (max. ${e.grenze - 1})`),
+          el("span", {}, el("b", {}, e.schwer), " schwer")),
+        el("div", { class: "pruefer" },
+          el("span", {}, "Ergebnis laut Prüfer:"),
+          el("div", {}, prueferKnopf("bestanden", "Bestanden"), prueferKnopf("nicht_bestanden", "Nicht bestanden")))),
+      el("div", { class: "legende" },
+        [["--a1", AMPEL[GRUEN]], ["--a2", AMPEL[GELB]], ["--a3", AMPEL[ROT]]]
+          .map(([f, n]) => el("span", { style: `--farbe:var(${f})` }, n))),
+    ];
+    for (const kat of p.kategorien) {
+      inhalt.push(el("section", { class: "kategorie" },
+        el("div", { class: "kategorie-kopf" }, el("h2", {}, kat.name)),
+        kat.hinweis && el("p", { class: "kategorie-hinweis" }, kat.hinweis),
+        kat.punkte.map((x) => ampelZeile(x.name, karte.pruefungWert(id, pruefId, x.id),
+          (farbe) => karte.pruefungBewerten(id, pruefId, x.id, farbe)))));
+    }
+    inhalt.push(el("div", { class: "menue" },
+      el("button", { class: "knopf grau voll", onclick: () => pdfPruefung(s, pruefId) }, "PDF dieser Prüfung erstellen"),
+      el("button", { class: "knopf rot voll", onclick: async () => {
+        if (await frageLoeschen(`${pruefungTitel(e)} vom ${tagText(p.tag)} löschen?`)) {
+          karte.pruefungLoeschen(id, pruefId); location.hash = `#/s/${id}/pruefung`;
+        }
+      } }, "Diese Prüfung löschen")));
+    app.replaceChildren(
+      el("header", { class: "kopf" },
+        el("button", { onclick: () => { location.hash = `#/s/${id}/pruefung`; }, "aria-label": "Zurück zur Prüfungskarte" }, "‹ Zurück"),
+        el("h1", {}, s.name),
+        el("span", {})),
+      el("div", { class: "inhalt" }, inhalt));
+  }
+
   // ---------- Ansicht 3: eine frühere Prüfungssimulation (nur ansehen) ----------
 
   function zeigeSimulation(id, simId) {
@@ -572,6 +662,36 @@
       await dateiWeitergeben(new File([bytes], dateiname, { type: "application/pdf" }), `${titel} – ${s.name}`);
     } catch (e) {
       if (e.name !== "AbortError") alert("PDF konnte nicht erstellt werden: " + e.message);
+    }
+  }
+
+  async function pdfPruefung(s, pruefId) {
+    const p = karte.pruefungById(s.id, pruefId);
+    const e = karte.pruefungAuswertung(s.id, pruefId);
+    const t = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch kein Ergebnis" }[e.status];
+    const bytes = PdfKarte.karteAlsPdf({
+      titel: `${pruefungTitel(e)} – ${s.name}`,
+      info: `Prüfungstag: ${tagText(p.tag)} · Ausbildung seit ${tagText(s.beginn)}`,
+      ergebnis: {
+        text: `Ergebnis${e.vomPruefer ? " laut Prüfer" : ""}: ${t} – ${e.schwer} schwere, ${e.leicht} leichte Fehler` +
+          (e.offen ? ` · ${e.offen} nicht geprüft` : ""),
+        farbe: { bestanden: "gruen", nicht_bestanden: "rot" }[e.status],
+      },
+      spalten: STUFEN.slice(1),
+      abschnitte: p.kategorien.map((kat) => ({
+        name: kat.name,
+        spaltenName: "Bewertung",
+        punkte: kat.punkte.map((x) => {
+          const w = karte.pruefungWert(s.id, pruefId, x.id);
+          return { name: x.name, wert: AMPEL[w], farbe: ["", "gruen", "gelb", "rot"][w] };
+        }),
+      })),
+    });
+    const name = `Pruefung_${e.versuch}_${dateinamenTeil(s.name)}_${p.tag}.pdf`;
+    try {
+      await dateiWeitergeben(new File([bytes], name, { type: "application/pdf" }), `${pruefungTitel(e)} – ${s.name}`);
+    } catch (err) {
+      if (err.name !== "AbortError") alert("PDF konnte nicht erstellt werden: " + err.message);
     }
   }
 
@@ -806,11 +926,12 @@
 
   function render() {
     if (gesperrt) { zeigeSperre(); letzteAnsicht = "sperre"; return; }
-    const treffer = location.hash.match(/^#\/s\/([^/]+)(\/pruefung(?:\/([^/]+))?)?$/);
+    const treffer = location.hash.match(/^#\/s\/([^/]+)(\/pruefung(?:\/([^/]+))?|\/pp\/([^/]+))?$/);
     const ansicht = treffer ? "s:" + treffer[1] + (treffer[2] || "") : "liste";
     const scroll = ansicht === letzteAnsicht ? window.scrollY : 0;
-    if (treffer && treffer[3]) zeigeSimulation(treffer[1], treffer[3]);
-    else if (treffer) zeigeSchueler(treffer[1], treffer[2] ? "pruefung" : "ausbildung");
+    if (treffer && treffer[4]) zeigePruefung(treffer[1], treffer[4]);
+    else if (treffer && treffer[3]) zeigeSimulation(treffer[1], treffer[3]);
+    else if (treffer) zeigeSchueler(treffer[1], treffer[2] && treffer[2].startsWith("/pruefung") ? "pruefung" : "ausbildung");
     else zeigeListe();
     letzteAnsicht = ansicht;
     window.scrollTo(0, scroll);

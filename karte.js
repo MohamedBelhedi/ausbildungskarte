@@ -7,12 +7,19 @@
  *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
  *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, art, ziel? }] }],
  *   schueler:   [{ id, name, angelegt, beginn: "JJJJ-MM-TT", stand: { <punktId>: Zahl },
- *                  simulationen: [{ id, datum, ohneDatum?, bewertung: { <punktId>: Ampelwert } }] }]
+ *                  simulationen: [{ id, datum, ohneDatum?, bewertung: { <punktId>: Ampelwert } }],
+ *                  pruefungen:   [{ id, tag: "JJJJ-MM-TT", ergebnis: null|"bestanden"|"nicht_bestanden",
+ *                                   kategorien: [{ name, hinweis?, punkte: [{ id, name }] }],   // Kopie beim Anlegen
+ *                                   bewertung: { <punktId>: Ampelwert } }] }]
  * }
  *
  * Ampel-Bewertungen gehören zu einer Prüfungssimulation mit Datum. Bewertet wird immer die
  * Simulation von heute; gibt es heute noch keine, wird beim ersten Antippen eine neue angelegt.
  * Frühere Simulationen bleiben gespeichert.
+ *
+ * Praktische Prüfungen (beim Prüfer) sind eigene Karten: Beim Anlegen werden alle bewerteten
+ * Punkte der Prüfungskarte kopiert (auch eigene Kategorien). Spätere Änderungen an der Vorlage
+ * ändern eine angelegte Prüfung nicht. Bei einer Wiederholung kommt eine weitere Karte dazu.
  *
  * Es gibt zwei Karten pro Schüler: „Ausbildung“ und „Prüfungsvorbereitung“.
  * Die Kategorien sind die Vorlage des Fahrlehrers und gelten für alle Schüler.
@@ -235,6 +242,7 @@
     }
     for (const s of d.schueler) {
       if (!Array.isArray(s.simulationen)) s.simulationen = [];
+      if (!Array.isArray(s.pruefungen)) s.pruefungen = [];
       if (!gueltigesDatum(s.beginn)) s.beginn = tagSchluessel(s.angelegt ? new Date(s.angelegt) : new Date());
     }
     d.einstellungen = d.einstellungen || {};
@@ -377,7 +385,7 @@
       const jetzt = this.jetzt();
       const s = {
         id: neueId(), name: name.trim(), angelegt: jetzt.toISOString(),
-        beginn: gueltigesDatum(beginn) ? beginn : tagSchluessel(jetzt), stand: {}, simulationen: [],
+        beginn: gueltigesDatum(beginn) ? beginn : tagSchluessel(jetzt), stand: {}, simulationen: [], pruefungen: [],
       };
       this.schueler.push(s);
       this.speichern();
@@ -554,7 +562,13 @@
      */
     pruefungsErgebnis(schuelerId, simId) {
       const sim = simId ? this.simulation(schuelerId, simId) : this.simulationHeute(schuelerId);
-      const werte = this._ampelPunkte().map((p) => (sim && sim.bewertung[p.id]) || 0);
+      const e = this._auswerten(this._ampelPunkte().map((p) => (sim && sim.bewertung[p.id]) || 0));
+      e.datum = sim && !sim.ohneDatum ? sim.datum : null;
+      return e;
+    }
+
+    /** Fehler zählen und Ergebnis berechnen (gemeinsame Regel für Simulation und Prüfung). */
+    _auswerten(werte) {
       const zaehle = (w) => werte.filter((x) => x === w).length;
       const e = {
         ohneFehler: zaehle(GRUEN), leicht: zaehle(GELB), schwer: zaehle(ROT),
@@ -562,8 +576,92 @@
       };
       e.status = e.schwer > 0 || e.leicht >= e.grenze ? "nicht_bestanden"
         : e.offen === e.gesamt ? "offen" : "bestanden";
-      e.datum = sim && !sim.ohneDatum ? sim.datum : null;
       return e;
+    }
+
+    // ---------- Praktische Prüfungen (beim Prüfer) ----------
+
+    /** Alle praktischen Prüfungen, nach Datum (erste zuerst). */
+    pruefungen(schuelerId) {
+      return [...this.schuelerById(schuelerId).pruefungen].sort((a, b) => a.tag.localeCompare(b.tag));
+    }
+
+    pruefungById(schuelerId, pruefId) {
+      return this.schuelerById(schuelerId).pruefungen.find((x) => x.id === pruefId);
+    }
+
+    /** Der wievielte Versuch (1, 2, …) – nach Datum gezählt. */
+    pruefungVersuch(schuelerId, pruefId) {
+      return this.pruefungen(schuelerId).findIndex((x) => x.id === pruefId) + 1;
+    }
+
+    /**
+     * Neue Prüfungskarte anlegen. Alle Ampel-Kategorien der Prüfungskarte (auch eigene,
+     * z. B. Strecken der Stadt) werden mit ihren Punkten übernommen; bewertet wird frisch.
+     */
+    pruefungAnlegen(schuelerId, tag) {
+      if (!gueltigesDatum(tag)) throw new Error("Ungültiges Datum.");
+      const kategorien = this.kategorien("pruefung").filter((k) => k.art === "ampel" && k.punkte.length)
+        .map((k) => ({
+          name: k.name, ...(k.hinweis ? { hinweis: k.hinweis } : {}),
+          punkte: k.punkte.filter((p) => p.art === "ampel").map((p) => ({ id: p.id, name: p.name })),
+        }));
+      const p = { id: neueId(), tag, ergebnis: null, kategorien, bewertung: {} };
+      this.schuelerById(schuelerId).pruefungen.push(p);
+      this.speichern();
+      return p;
+    }
+
+    pruefungWert(schuelerId, pruefId, punktId) {
+      return this.pruefungById(schuelerId, pruefId).bewertung[punktId] || 0;
+    }
+
+    /** Ampel in der Prüfung setzen; dieselbe Farbe nochmal = Bewertung entfernen. */
+    pruefungBewerten(schuelerId, pruefId, punktId, farbe) {
+      const p = this.pruefungById(schuelerId, pruefId);
+      if (p.bewertung[punktId] === farbe || !farbe) delete p.bewertung[punktId];
+      else p.bewertung[punktId] = farbe;
+      this.speichern();
+    }
+
+    pruefungDatumSetzen(schuelerId, pruefId, tag) {
+      if (!gueltigesDatum(tag)) throw new Error("Ungültiges Datum.");
+      this.pruefungById(schuelerId, pruefId).tag = tag;
+      this.speichern();
+    }
+
+    /** Ergebnis laut Prüfer festhalten (null = nicht eingetragen, dann zählt die Berechnung). */
+    pruefungErgebnisSetzen(schuelerId, pruefId, ergebnis) {
+      if (![null, "bestanden", "nicht_bestanden"].includes(ergebnis)) throw new Error("Ungültiges Ergebnis.");
+      this.pruefungById(schuelerId, pruefId).ergebnis = ergebnis;
+      this.speichern();
+    }
+
+    /**
+     * Auswertung einer Prüfung: Fehler gezählt wie bei der Simulation.
+     * status = Ergebnis laut Prüfer, wenn eingetragen, sonst das berechnete (berechnet).
+     */
+    pruefungAuswertung(schuelerId, pruefId) {
+      const p = this.pruefungById(schuelerId, pruefId);
+      const e = this._auswerten(p.kategorien.flatMap((k) => k.punkte).map((x) => p.bewertung[x.id] || 0));
+      e.berechnet = e.status;
+      e.vomPruefer = !!p.ergebnis;
+      if (p.ergebnis) e.status = p.ergebnis;
+      e.tag = p.tag;
+      e.versuch = this.pruefungVersuch(schuelerId, pruefId);
+      return e;
+    }
+
+    pruefungLoeschen(schuelerId, pruefId) {
+      const s = this.schuelerById(schuelerId);
+      s.pruefungen = s.pruefungen.filter((x) => x.id !== pruefId);
+      this.speichern();
+    }
+
+    /** Bestanden, wenn die letzte praktische Prüfung bestanden ist. */
+    fuehrerscheinBestanden(schuelerId) {
+      const liste = this.pruefungen(schuelerId);
+      return !!liste.length && this.pruefungAuswertung(schuelerId, liste[liste.length - 1].id).status === "bestanden";
     }
 
     /** Die neueste Simulation, in der schon etwas bewertet ist (auch von früheren Tagen). */
