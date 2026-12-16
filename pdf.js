@@ -161,6 +161,22 @@
       y -= 14;
     }
 
+    // Notizen
+    if (karte.notiz && karte.notiz.trim()) {
+      const zeilen = karte.notiz.trim().split(/\r?\n/).flatMap((absatz) =>
+        absatz.trim() ? umbrechen(absatz, "normal", 10, innen) : [""]);
+      if (y - 40 < RAND + 20) neueSeite();
+      y -= 8;
+      text("Notizen", RAND, y, "fett", 12);
+      y -= 4;
+      for (const z of zeilen) {
+        if (y - 14 < RAND + 20) { neueSeite(); text("Notizen (Fortsetzung)", RAND, y - 12, "fett", 12); y -= 16; }
+        y -= 14;
+        if (z) text(z, RAND, y, "normal", 10);
+      }
+      y -= 6;
+    }
+
     // Unterschriftenzeile
     if (y - 50 < RAND + 20) neueSeite();
     y -= 40;

@@ -49,6 +49,8 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
   Stadt. Fehler werden wie bei der Simulation gezählt; „Ergebnis laut Prüfer“ hat Vorrang. Bei einer Wiederholung kommt
   eine weitere Karte dazu (1., 2. … praktische Prüfung), die alte bleibt. Spätere Änderungen an der Vorlage ändern
   angelegte Prüfungen nicht. In der Schülerliste steht danach „Prüfung bestanden ✓“.
+- **Notizen:** je ein Notizfeld auf der Ausbildungskarte, für jede Prüfungssimulation und für jede praktische
+  Prüfung. Gespeichert wird beim Tippen; die Notizen stehen auch im PDF.
 - **Kategorie in die andere Karte kopieren:** unter *Bearbeiten* „In Ausbildung kopieren“ bzw. „In Prüfung kopieren“,
   z. B. für eigene Strecken der Stadt. Gibt es die Kategorie dort schon, werden nur fehlende Punkte ergänzt.
 - **Ausbildungsbeginn:** trägt der Fahrlehrer beim Anlegen ein. Antippen von „Ausbildung seit …“ ändert ihn.

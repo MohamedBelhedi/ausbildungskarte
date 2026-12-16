@@ -245,6 +245,14 @@
     ];
 
     for (const kat of karte.kategorien(kartenId)) inhalt.push(kategorieBlock(s, kat));
+    if (istPruefung) {
+      const heute = karte.simulationHeute(id);
+      inhalt.push(notizFeld("Notizen zur Simulation heute", heute && heute.notiz,
+        (t) => karte.simulationNotizSetzen(id, null, t), "z. B. Strecke, was gut lief, was noch geübt werden muss"));
+    } else {
+      inhalt.push(notizFeld("Notizen zur Ausbildung", karte.ausbildungsNotiz(id),
+        (t) => karte.ausbildungsNotizSetzen(id, t), "z. B. Stärken, Schwächen, was in der nächsten Stunde dran ist"));
+    }
     if (istPruefung) inhalt.push(praktischePruefungen(s), fruehereSimulationen(s));
 
     if (bearbeiten) {
@@ -291,6 +299,23 @@
     }
     if (p.art === "ampel") return { text: AMPEL[wert], ampel: wert };
     return { text: STUFEN[wert], farbe: wert };
+  }
+
+  /**
+   * Notizfeld: speichert bei jeder Eingabe, ohne die Seite neu aufzubauen (Cursor bleibt).
+   */
+  function notizFeld(titel, wert, setzen, hinweis) {
+    const feld = el("textarea", {
+      class: "notiz", rows: "4", maxlength: "10000", placeholder: hinweis, "aria-label": titel,
+      oninput: () => setzen(feld.value),
+    });
+    feld.value = wert || "";
+    const groesse = () => { feld.style.height = "auto"; feld.style.height = Math.max(feld.scrollHeight, 96) + "px"; };
+    feld.addEventListener("input", groesse);
+    requestAnimationFrame(groesse);
+    return el("section", { class: "kategorie notizen" },
+      el("div", { class: "kategorie-kopf" }, el("h2", {}, titel)),
+      feld);
   }
 
   /** Zeile mit OK / leicht / schwer; nochmal tippen entfernt die Bewertung. */
@@ -466,7 +491,7 @@
   /** Liste der gespeicherten Simulationen (ohne die von heute, die oben steht). */
   function fruehereSimulationen(s) {
     const heute = karte.simulationHeute(s.id);
-    const liste = karte.simulationen(s.id).filter((x) => x !== heute && Object.keys(x.bewertung).length);
+    const liste = karte.simulationen(s.id).filter((x) => x !== heute && !karte.simulationLeer(x));
     return el("section", { class: "kategorie simulationen" },
       el("div", { class: "kategorie-kopf" },
         el("h2", {}, "Frühere Prüfungssimulationen"),
@@ -476,7 +501,7 @@
         const e = karte.pruefungsErgebnis(s.id, sim.id);
         const zeile = el("button", { class: "punkt", onclick: () => { location.hash = `#/s/${s.id}/pruefung/${sim.id}`; } },
           el("span", { class: "name" }, simDatum(sim),
-            el("small", {}, ` · ${e.schwer} schwer, ${e.leicht} leicht`)),
+            el("small", {}, ` · ${e.schwer} schwer, ${e.leicht} leicht` + (sim.notiz ? " · Notiz" : ""))),
           el("span", { class: `stufe sim-${e.status}` }, STATUS_TEXT[e.status]));
         if (!bearbeiten) return zeile;
         return el("div", { class: "punkt" },
@@ -558,6 +583,8 @@
         kat.punkte.map((x) => ampelZeile(x.name, karte.pruefungWert(id, pruefId, x.id),
           (farbe) => karte.pruefungBewerten(id, pruefId, x.id, farbe)))));
     }
+    inhalt.push(notizFeld("Notizen zur Prüfung", p.notiz, (t) => karte.pruefungNotizSetzen(id, pruefId, t),
+      "z. B. Prüfer, Strecke, Rückmeldung nach der Prüfung"));
     inhalt.push(el("div", { class: "menue" },
       el("button", { class: "knopf grau voll", onclick: () => pdfPruefung(s, pruefId) }, "PDF dieser Prüfung erstellen"),
       el("button", { class: "knopf rot voll", onclick: async () => {
@@ -590,6 +617,8 @@
             el("span", { class: `stufe ampel-wert a${wert}` }, AMPEL[wert]));
         })));
     }
+    inhalt.push(notizFeld("Notizen zur Simulation", sim.notiz, (t) => karte.simulationNotizSetzen(id, simId, t),
+      "z. B. Strecke, was gut lief, was noch geübt werden muss"));
     inhalt.push(el("div", { class: "menue" },
       el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s, "pruefung", simId) },
         "PDF dieser Simulation erstellen"),
@@ -638,10 +667,16 @@
         farbe: { bestanden: "gruen", nicht_bestanden: "rot" }[e.status],
       };
     }
+    let notiz;
+    if (istPruefung) {
+      const sim = simId ? karte.simulation(s.id, simId) : karte.simulationHeute(s.id);
+      notiz = sim && sim.notiz;
+    } else notiz = karte.ausbildungsNotiz(s.id);
     const bytes = PdfKarte.karteAlsPdf({
       titel: `${titel} – ${s.name}`,
       info,
       ergebnis,
+      notiz,
       spalten: STUFEN.slice(1),
       abschnitte: karte.kategorien(kartenId).map((kat) => ({
         name: kat.name,
@@ -671,6 +706,7 @@
     const t = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch kein Ergebnis" }[e.status];
     const bytes = PdfKarte.karteAlsPdf({
       titel: `${pruefungTitel(e)} – ${s.name}`,
+      notiz: p.notiz,
       info: `Prüfungstag: ${tagText(p.tag)} · Ausbildung seit ${tagText(s.beginn)}`,
       ergebnis: {
         text: `Ergebnis${e.vomPruefer ? " laut Prüfer" : ""}: ${t} – ${e.schwer} schwere, ${e.leicht} leichte Fehler` +

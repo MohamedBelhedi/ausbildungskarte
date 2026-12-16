@@ -479,3 +479,36 @@ test("Praktische Prüfung: eigene Karte mit allen Punkten, alte bleiben", () => 
   assert.strictEqual(neu.pruefungen(s.id).length, 1);
   assert.throws(() => neu.pruefungAnlegen(s.id, "16.12.2026"), /Ungültiges Datum/);
 });
+
+test("Notizen: Ausbildung, Simulation und praktische Prüfung", () => {
+  const { karte, speicher } = neueKarte();
+  let jetzt = new Date(2026, 11, 16, 9, 0);
+  karte.jetzt = () => jetzt;
+  const s = karte.schuelerHinzufuegen("Gomez");
+  karte.ausbildungsNotizSetzen(s.id, "Unsicher beim Einfädeln.\nNächstes Mal Autobahn.");
+  assert.strictEqual(karte.ausbildungsNotiz(s.id), "Unsicher beim Einfädeln.\nNächstes Mal Autobahn.");
+
+  // Notiz ohne Bewertung legt die Simulation von heute an; leere Notiz ohne Simulation tut nichts
+  assert.strictEqual(karte.simulationNotizSetzen(s.id, null, "  "), null);
+  assert.strictEqual(karte.simulationen(s.id).length, 0);
+  const sim = karte.simulationNotizSetzen(s.id, null, "Weserbrücke zu schnell");
+  assert.strictEqual(karte.simulationHeute(s.id).id, sim.id);
+  assert.strictEqual(karte.simulationLeer(sim), false);
+  // Neue Simulation verdoppelt sie nicht, sondern legt eine weitere an (Notiz bleibt)
+  const zweite = karte.neueSimulation(s.id);
+  assert.notStrictEqual(zweite.id, sim.id);
+  assert.strictEqual(karte.simulation(s.id, sim.id).notiz, "Weserbrücke zu schnell");
+  // Am nächsten Tag Notiz der alten ändern
+  jetzt = new Date(2026, 11, 17, 9, 0);
+  karte.simulationNotizSetzen(s.id, sim.id, "Weserbrücke: Tempo!");
+  assert.strictEqual(karte.simulation(s.id, sim.id).notiz, "Weserbrücke: Tempo!");
+  assert.strictEqual(karte.simulationHeute(s.id), null);
+
+  const p = karte.pruefungAnlegen(s.id, "2026-12-20");
+  karte.pruefungNotizSetzen(s.id, p.id, "Prüfer: Herr M., Strecke Porta");
+  const neu = new Karte(speicher);
+  assert.strictEqual(neu.pruefungById(s.id, p.id).notiz, "Prüfer: Herr M., Strecke Porta");
+  assert.strictEqual(neu.ausbildungsNotiz(s.id).split("\n").length, 2);
+  neu.ausbildungsNotizSetzen(s.id, "");
+  assert.strictEqual(neu.ausbildungsNotiz(s.id), "");
+});

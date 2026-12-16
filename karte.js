@@ -7,8 +7,9 @@
  *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
  *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, art, ziel? }] }],
  *   schueler:   [{ id, name, angelegt, beginn: "JJJJ-MM-TT", stand: { <punktId>: Zahl },
- *                  simulationen: [{ id, datum, ohneDatum?, bewertung: { <punktId>: Ampelwert } }],
- *                  pruefungen:   [{ id, tag: "JJJJ-MM-TT", ergebnis: null|"bestanden"|"nicht_bestanden",
+ *                  notizen: { ausbildung: Text },
+ *                  simulationen: [{ id, datum, ohneDatum?, notiz?, bewertung: { <punktId>: Ampelwert } }],
+ *                  pruefungen:   [{ id, tag: "JJJJ-MM-TT", ergebnis: null|"bestanden"|"nicht_bestanden", notiz?,
  *                                   kategorien: [{ name, hinweis?, punkte: [{ id, name }] }],   // Kopie beim Anlegen
  *                                   bewertung: { <punktId>: Ampelwert } }] }]
  * }
@@ -243,6 +244,7 @@
     for (const s of d.schueler) {
       if (!Array.isArray(s.simulationen)) s.simulationen = [];
       if (!Array.isArray(s.pruefungen)) s.pruefungen = [];
+      if (!s.notizen || typeof s.notizen !== "object") s.notizen = {};
       if (!gueltigesDatum(s.beginn)) s.beginn = tagSchluessel(s.angelegt ? new Date(s.angelegt) : new Date());
     }
     d.einstellungen = d.einstellungen || {};
@@ -385,7 +387,7 @@
       const jetzt = this.jetzt();
       const s = {
         id: neueId(), name: name.trim(), angelegt: jetzt.toISOString(),
-        beginn: gueltigesDatum(beginn) ? beginn : tagSchluessel(jetzt), stand: {}, simulationen: [], pruefungen: [],
+        beginn: gueltigesDatum(beginn) ? beginn : tagSchluessel(jetzt), stand: {}, simulationen: [], pruefungen: [], notizen: {},
       };
       this.schueler.push(s);
       this.speichern();
@@ -402,6 +404,41 @@
       if (!gueltigesDatum(beginn)) throw new Error("Ungültiges Datum.");
       this.schuelerById(id).beginn = beginn;
       this.speichern();
+    }
+
+    // ---------- Notizen ----------
+
+    ausbildungsNotiz(id) { return this.schuelerById(id).notizen.ausbildung || ""; }
+
+    ausbildungsNotizSetzen(id, text) {
+      const n = this.schuelerById(id).notizen;
+      if (String(text).trim()) n.ausbildung = String(text); else delete n.ausbildung;
+      this.speichern();
+    }
+
+    /**
+     * Notiz einer Simulation. Ohne simId: die von heute – gibt es noch keine, wird sie angelegt.
+     * @returns die Simulation (oder null, wenn leerer Text und keine Simulation von heute)
+     */
+    simulationNotizSetzen(schuelerId, simId, text) {
+      const leer = !String(text).trim();
+      let sim = simId ? this.simulation(schuelerId, simId) : this.simulationHeute(schuelerId);
+      if (!sim && leer) return null;
+      if (!sim) sim = this._simulationAnlegen(this.schuelerById(schuelerId));
+      if (leer) delete sim.notiz; else sim.notiz = String(text);
+      this.speichern();
+      return sim;
+    }
+
+    pruefungNotizSetzen(schuelerId, pruefId, text) {
+      const p = this.pruefungById(schuelerId, pruefId);
+      if (String(text).trim()) p.notiz = String(text); else delete p.notiz;
+      this.speichern();
+    }
+
+    /** Simulation ohne Bewertung und ohne Notiz */
+    simulationLeer(sim) {
+      return !Object.keys(sim.bewertung).length && !sim.notiz;
     }
 
     schuelerLoeschen(id) {
@@ -486,7 +523,7 @@
       const s = this.schuelerById(schuelerId);
       const letzte = s.simulationen[s.simulationen.length - 1];
       // Eine noch leere Simulation wird nur neu datiert, nicht verdoppelt.
-      if (letzte && !Object.keys(letzte.bewertung).length) {
+      if (letzte && this.simulationLeer(letzte)) {
         letzte.datum = this.jetzt().toISOString();
         this.speichern();
         return letzte;
