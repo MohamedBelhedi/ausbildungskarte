@@ -51,6 +51,12 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
   angelegte Prüfungen nicht. In der Schülerliste steht danach „Prüfung bestanden ✓“.
 - **Notizen:** je ein Notizfeld auf der Ausbildungskarte, für jede Prüfungssimulation und für jede praktische
   Prüfung. Gespeichert wird beim Tippen; die Notizen stehen auch im PDF.
+- **PDF Deutsch / Arabisch:** zweisprachiges Protokoll (Deutsch links, Arabisch rechts) für Ausbildungskarte,
+  Prüfungssimulation und praktische Prüfung. Die festen Texte stehen in `arabisch.js`; eigene Punkte bekommen unter
+  *Bearbeiten* mit „عربي“ eine arabische Bezeichnung (sonst bleibt der deutsche Text). Notizen erscheinen so, wie sie
+  geschrieben wurden. Die Seiten zeichnet das Gerät selbst (`zweisprachig.js`, Canvas → JPEG → PDF), damit die
+  arabischen Buchstaben richtig verbunden und von rechts nach links gesetzt werden. Es wird nichts an einen
+  Übersetzungsdienst geschickt. Die Übersetzungen sollten von jemandem mit Arabischkenntnissen gegengelesen werden.
 - **Kategorie in die andere Karte kopieren:** unter *Bearbeiten* „In Ausbildung kopieren“ bzw. „In Prüfung kopieren“,
   z. B. für eigene Strecken der Stadt. Gibt es die Kategorie dort schon, werden nur fehlende Punkte ergänzt.
 - **Ausbildungsbeginn:** trägt der Fahrlehrer beim Anlegen ein. Antippen von „Ausbildung seit …“ ändert ihn.
@@ -127,6 +133,8 @@ deshalb regelmäßig **Sicherung speichern**. Die Startseite zeigt das Datum der
 | `karte.js` | Datenmodell (ohne Oberfläche), auch in Node testbar |
 | `pin.js` | PIN prüfen und Prüfwert erzeugen (Web Crypto) |
 | `pdf.js` | Erzeugt die PDF-Datei selbst, ohne Bibliothek (Helvetica, A4) |
+| `arabisch.js` | Arabische Übersetzungen der festen Texte für das zweisprachige Protokoll |
+| `zweisprachig.js` | Zeichnet das Protokoll Deutsch / Arabisch auf dem Gerät und legt die Seiten ins PDF |
 | `app.js` | Oberfläche, Sicherung, PDF, PIN-Sperre |
 | `style.css` | Aussehen |
 | `sw.js` | Service Worker für Offline-Betrieb |

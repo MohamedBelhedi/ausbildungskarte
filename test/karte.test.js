@@ -512,3 +512,42 @@ test("Notizen: Ausbildung, Simulation und praktische Prüfung", () => {
   neu.ausbildungsNotizSetzen(s.id, "");
   assert.strictEqual(neu.ausbildungsNotiz(s.id), "");
 });
+
+test("Arabisch: Wörterbuch deckt alle Standardtexte ab, eigene Bezeichnungen", () => {
+  const Arabisch = require("../arabisch.js");
+  const { AMPEL, STUFEN } = require("../karte.js");
+  const { karte } = neueKarte();
+  const fehlend = [];
+  for (const k of karte.kategorien()) {
+    if (!Arabisch.uebersetzen(k.name)) fehlend.push(k.name);
+    if (k.hinweis && !Arabisch.uebersetzen(k.hinweis)) fehlend.push(k.hinweis);
+    for (const p of k.punkte) if (!Arabisch.uebersetzen(p.name)) fehlend.push(p.name);
+  }
+  assert.deepStrictEqual(fehlend, []);
+  assert.strictEqual(Arabisch.AMPEL.length, AMPEL.length);
+  assert.strictEqual(Arabisch.STUFEN.length, STUFEN.length);
+  for (const t of Object.values(Arabisch.WOERTER)) assert.ok(Arabisch.istArabisch(t), t);
+
+  // Eigene Punkte: ohne Angabe deutscher Text, mit Angabe die eigene Bezeichnung
+  const porta = karte.kategorieHinzufuegen("Porta", "pruefung");
+  const tunnel = karte.punktHinzufuegen(porta.id, "Tunnel");
+  assert.strictEqual(Arabisch.name(tunnel), "Tunnel");
+  karte.arabischSetzen(porta.id, tunnel.id, "  النفق ");
+  karte.arabischSetzen(porta.id, null, "بورتا");
+  assert.strictEqual(Arabisch.name(karte.punkt(tunnel.id)), "النفق");
+  assert.strictEqual(Arabisch.name(karte.kategorie(porta.id)), "بورتا");
+  // Standardpunkt kann überschrieben und wieder zurückgesetzt werden
+  const rvl = karte.kategorien("ausbildung").find((k) => k.name === "Kreuzungen & Vorfahrt");
+  karte.arabischSetzen(rvl.id, rvl.punkte[0].id, "اليمين أولاً");
+  assert.strictEqual(Arabisch.name(rvl.punkte[0]), "اليمين أولاً");
+  karte.arabischSetzen(rvl.id, rvl.punkte[0].id, "");
+  assert.strictEqual(Arabisch.name(rvl.punkte[0]), "الأولوية لليمين");
+
+  // Kopieren und praktische Prüfung übernehmen die arabische Bezeichnung
+  const kopie = karte.kategorieKopieren(porta.id, "ausbildung").kategorie;
+  assert.deepStrictEqual([kopie.ar, kopie.punkte[0].ar], ["بورتا", "النفق"]);
+  const s = karte.schuelerHinzufuegen("A");
+  const pr = karte.pruefungAnlegen(s.id, "2026-12-16");
+  const prPorta = pr.kategorien.find((k) => k.name === "Porta");
+  assert.deepStrictEqual([prPorta.ar, prPorta.punkte[0].ar], ["بورتا", "النفق"]);
+});

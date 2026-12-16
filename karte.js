@@ -5,12 +5,13 @@
  * {
  *   version: 5,
  *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
- *   kategorien: [{ id, name, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, art, ziel? }] }],
+ *   kategorien: [{ id, name, ar?, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, ar?, art, ziel? }] }],
+ *               // ar = eigene arabische Bezeichnung für das zweisprachige Protokoll (optional)
  *   schueler:   [{ id, name, angelegt, beginn: "JJJJ-MM-TT", stand: { <punktId>: Zahl },
  *                  notizen: { ausbildung: Text },
  *                  simulationen: [{ id, datum, ohneDatum?, notiz?, bewertung: { <punktId>: Ampelwert } }],
  *                  pruefungen:   [{ id, tag: "JJJJ-MM-TT", ergebnis: null|"bestanden"|"nicht_bestanden", notiz?,
- *                                   kategorien: [{ name, hinweis?, punkte: [{ id, name }] }],   // Kopie beim Anlegen
+ *                                   kategorien: [{ name, ar?, hinweis?, punkte: [{ id, name, ar? }] }],   // Kopie beim Anlegen
  *                                   bewertung: { <punktId>: Ampelwert } }] }]
  * }
  *
@@ -316,18 +317,31 @@
       let ziel = this.kategorien(zielKarte).find((k) => gleich(k.name, quelle.name));
       if (!ziel) {
         ziel = { id: neueId(), name: quelle.name, karte: zielKarte, art: zielKarte === "pruefung" ? "ampel" : "stufen", punkte: [] };
+        if (quelle.ar) ziel.ar = quelle.ar;
         this.daten.kategorien.push(ziel);
       }
       let neu = 0;
       for (const p of quelle.punkte) {
         if (ziel.punkte.some((x) => gleich(x.name, p.name))) continue;
         const kopie = { id: neueId(), name: p.name, art: ziel.art };
+        if (p.ar) kopie.ar = p.ar;
         if (kopie.art === "zaehler") kopie.ziel = p.ziel || 1;
         ziel.punkte.push(kopie);
         neu++;
       }
       this.speichern();
       return { kategorie: ziel, neu };
+    }
+
+    /**
+     * Eigene arabische Bezeichnung (für das zweisprachige Protokoll).
+     * punktId null = die Kategorie selbst. Leerer Text = wieder Standard (Wörterbuch bzw. deutscher Text).
+     */
+    arabischSetzen(katId, punktId, text) {
+      const k = this.kategorie(katId);
+      const ziel = punktId ? k.punkte.find((p) => p.id === punktId) : k;
+      if (String(text || "").trim()) ziel.ar = String(text).trim(); else delete ziel.ar;
+      this.speichern();
     }
 
     kategorieUmbenennen(id, name) {
@@ -640,8 +654,9 @@
       if (!gueltigesDatum(tag)) throw new Error("Ungültiges Datum.");
       const kategorien = this.kategorien("pruefung").filter((k) => k.art === "ampel" && k.punkte.length)
         .map((k) => ({
-          name: k.name, ...(k.hinweis ? { hinweis: k.hinweis } : {}),
-          punkte: k.punkte.filter((p) => p.art === "ampel").map((p) => ({ id: p.id, name: p.name })),
+          name: k.name, ...(k.ar ? { ar: k.ar } : {}), ...(k.hinweis ? { hinweis: k.hinweis } : {}),
+          punkte: k.punkte.filter((p) => p.art === "ampel")
+            .map((p) => ({ id: p.id, name: p.name, ...(p.ar ? { ar: p.ar } : {}) })),
         }));
       const p = { id: neueId(), tag, ergebnis: null, kategorien, bewertung: {} };
       this.schuelerById(schuelerId).pruefungen.push(p);

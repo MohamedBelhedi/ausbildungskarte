@@ -290,3 +290,9 @@ dialog input[hidden], dialog button[hidden] { display: none; }
   font: inherit; font-size: 16px; line-height: 1.4; color: var(--text);
 }
 .notiz:focus { outline: 2px solid var(--kopf); outline-offset: 1px; border-color: transparent; }
+
+/* ---------- Arabisch ---------- */
+.punkt.bearbeiten-zeile { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; padding-top: 10px; }
+.punkt.bearbeiten-zeile .name { flex: 1 1 100%; }
+.ar-name { display: block; margin-top: 2px; color: var(--leise); font-size: 14px; text-align: right; }
+[lang="ar"] { font-family: "Geeza Pro", "SF Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif; }

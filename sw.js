@@ -4,9 +4,9 @@
  * CACHE hochzählen: dann werden die Dateien neu geladen.
  * Die Daten der Fahrschüler liegen nicht hier, sondern im localStorage.
  */
-const CACHE = "ausbildungskarte-v13";
+const CACHE = "ausbildungskarte-v14";
 const DATEIEN = [
-  "./", "./index.html", "./style.css", "./karte.js", "./pin.js", "./pdf.js", "./app.js", "./manifest.webmanifest",
+  "./", "./index.html", "./style.css", "./karte.js", "./pin.js", "./pdf.js", "./arabisch.js", "./zweisprachig.js", "./app.js", "./manifest.webmanifest",
   "./impressum.html", "./datenschutz.html",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
 ];

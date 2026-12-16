@@ -226,7 +226,52 @@
     return Uint8Array.from(pdf, (z) => z.charCodeAt(0));
   }
 
-  const api = { karteAlsPdf, umbrechen, textbreite };
+  /**
+   * PDF aus fertigen Seitenbildern (JPEG), je eine A4-Seite.
+   * Für das zweisprachige Protokoll: Arabisch braucht verbundene Buchstaben und
+   * Schreibrichtung rechts nach links – das zeichnet das Gerät selbst auf ein Bild.
+   * @param seiten [{ jpeg: Uint8Array, breite, hoehe }]  (Pixel)
+   */
+  function bilderAlsPdf(seiten) {
+    const teile = [];        // Strings (Latin-1) und Uint8Arrays
+    let laenge = 0;
+    const schreibe = (t) => { teile.push(t); laenge += t.length; };
+    const objekte = [];      // Startposition je Objekt
+    const objekt = (nr, kopf, daten, ende) => {
+      objekte[nr - 1] = laenge;
+      schreibe(`${nr} 0 obj\n${kopf}`);
+      if (daten) { schreibe("\nstream\n"); schreibe(daten); schreibe("\nendstream"); }
+      schreibe(`${ende || ""}\nendobj\n`);
+    };
+    // 1 Katalog, 2 Seitenliste, dann je Seite: Bild, Inhalt, Seite
+    const kinder = seiten.map((_, i) => 5 + i * 3);
+    schreibe("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
+    objekt(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    objekt(2, `<< /Type /Pages /Kids [${kinder.map((k) => k + " 0 R").join(" ")}] /Count ${seiten.length} >>`);
+    seiten.forEach((s, i) => {
+      const bild = 3 + i * 3, inhalt = bild + 1, seite = bild + 2;
+      objekt(bild, `<< /Type /XObject /Subtype /Image /Width ${s.breite} /Height ${s.hoehe} /ColorSpace /DeviceRGB ` +
+        `/BitsPerComponent 8 /Filter /DCTDecode /Length ${s.jpeg.length} >>`, s.jpeg);
+      const ops = `q ${zahl(SEITE.breite)} 0 0 ${zahl(SEITE.hoehe)} 0 0 cm /Im0 Do Q`;
+      objekt(inhalt, `<< /Length ${ops.length} >>`, ops);
+      objekt(seite, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${SEITE.breite} ${SEITE.hoehe}] ` +
+        `/Resources << /XObject << /Im0 ${bild} 0 R >> >> /Contents ${inhalt} 0 R >>`);
+    });
+    const xref = laenge;
+    schreibe(`xref\n0 ${objekte.length + 1}\n0000000000 65535 f \n` +
+      objekte.map((p) => String(p).padStart(10, "0") + " 00000 n \n").join("") +
+      `trailer\n<< /Size ${objekte.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+
+    const ergebnis = new Uint8Array(laenge);
+    let pos = 0;
+    for (const t of teile) {
+      if (typeof t === "string") for (let i = 0; i < t.length; i++) ergebnis[pos++] = t.charCodeAt(i);
+      else { ergebnis.set(t, pos); pos += t.length; }
+    }
+    return ergebnis;
+  }
+
+  const api = { karteAlsPdf, bilderAlsPdf, umbrechen, textbreite };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else global.PdfKarte = api;
 })(typeof window !== "undefined" ? window : globalThis);

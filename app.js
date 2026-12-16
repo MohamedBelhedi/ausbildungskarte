@@ -11,6 +11,7 @@
 
   const { Karte, STUFEN, AMPEL, GRUEN, GELB, ROT, KARTEN } = window.Ausbildungskarte;
   const Ausbildungskarte = window.Ausbildungskarte;
+  const Arabisch = window.Arabisch;
   const SCHLUESSEL = "ausbildungskarte";
   const SICHERUNG = "ausbildungskarte-letzte-sicherung";
 
@@ -91,7 +92,7 @@
   const dAbbrechen = document.getElementById("dialog-abbrechen");
 
   function oeffneDialog({ titel, text = "", eingabe = null, hinweis = "", ok = "OK", gefahr = false,
-    pin = false, zahl = false, datumFeld = false, nurOk = false }) {
+    pin = false, zahl = false, datumFeld = false, nurOk = false, leerErlaubt = false }) {
     if (dialog.open) {
       // Offenen Dialog sofort als „abgebrochen“ beenden, bevor der neue übernimmt.
       const alt = dialogFertig;
@@ -108,13 +109,15 @@
     dEingabe.hidden = eingabe === null;
     dEingabe.value = eingabe || "";
     dEingabe.placeholder = hinweis;
-    dEingabe.required = eingabe !== null;
+    dEingabe.required = eingabe !== null && !leerErlaubt;
+    dEingabe.dir = "auto";
     dOk.textContent = ok;
     dOk.className = "knopf" + (gefahr ? " rot" : "");
     dialog.returnValue = "";
     return new Promise((resolve) => {
       dialogFertig = (bestaetigt) => {
         if (eingabe === null) resolve(bestaetigt);
+        else if (leerErlaubt) resolve(bestaetigt ? dEingabe.value.trim() : null);
         else resolve(bestaetigt && dEingabe.value.trim() ? dEingabe.value.trim() : null);
       };
       dialog.showModal();
@@ -278,7 +281,9 @@
     } else {
       inhalt.push(el("div", { class: "menue" },
         el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s, kartenId) },
-          "PDF erstellen (teilen / drucken)")));
+          "PDF erstellen (teilen / drucken)"),
+        el("button", { class: "knopf grau voll", onclick: () => protokollZweisprachig(s, kartenId) },
+          "PDF Deutsch / Arabisch", el("span", { lang: "ar" }, " · عربي"))));
     }
 
     app.replaceChildren(
@@ -340,6 +345,8 @@
         const n = await frageText("Kategorie umbenennen", "Name", kat.name);
         if (n) { karte.kategorieUmbenennen(kat.id, n); render(); }
       } }, "Umbenennen"),
+      bearbeiten && el("button", { class: "mini", lang: "ar", "aria-label": "Arabische Bezeichnung",
+        onclick: () => arabischAendern(kat, null) }, "عربي"),
       bearbeiten && el("button", { class: "mini", onclick: () => kategorieKopieren(kat) },
         kat.karte === "pruefung" ? "In Ausbildung kopieren" : "In Prüfung kopieren"),
       bearbeiten && el("button", { class: "mini rot", onclick: async () => {
@@ -351,8 +358,11 @@
     const punkte = kat.punkte.map((p) => {
       const { text, farbe } = anzeige(s, p);
       if (bearbeiten) {
-        return el("div", { class: "punkt" },
-          el("span", { class: "name" }, p.name),
+        return el("div", { class: "punkt bearbeiten-zeile" },
+          el("span", { class: "name" }, p.name,
+            Arabisch.name(p) !== p.name && el("small", { class: "ar-name", lang: "ar", dir: "rtl" }, Arabisch.name(p))),
+          el("button", { class: "mini", lang: "ar", "aria-label": `${p.name}: arabische Bezeichnung`,
+            onclick: () => arabischAendern(kat, p) }, "عربي"),
           el("button", { class: "mini", onclick: async () => {
             const n = await frageText("Punkt umbenennen", "Bezeichnung", p.name);
             if (n) { karte.punktUmbenennen(kat.id, p.id, n); render(); }
@@ -410,6 +420,21 @@
         karte.punktHinzufuegen(kat.id, n, ziel);
         render();
       } }, `+ Punkt zu „${kat.name}“`));
+  }
+
+  /** Eigene arabische Bezeichnung für Kategorie (p null) oder Punkt */
+  async function arabischAendern(kat, p) {
+    const obj = p || kat;
+    const standard = Arabisch.uebersetzen(obj.name);
+    const t = await oeffneDialog({
+      titel: "Arabische Bezeichnung",
+      text: `Für das zweisprachige PDF: „${obj.name}“. ` +
+        (standard ? "Leer lassen = Standardübersetzung." : "Leer lassen = der deutsche Text erscheint auch auf der arabischen Seite."),
+      eingabe: obj.ar || "", hinweis: standard || "auf Arabisch", ok: "Speichern", leerErlaubt: true,
+    });
+    if (t === null) return;
+    karte.arabischSetzen(kat.id, p ? p.id : null, t);
+    render();
   }
 
   async function kategorieKopieren(kat) {
@@ -587,6 +612,8 @@
       "z. B. Prüfer, Strecke, Rückmeldung nach der Prüfung"));
     inhalt.push(el("div", { class: "menue" },
       el("button", { class: "knopf grau voll", onclick: () => pdfPruefung(s, pruefId) }, "PDF dieser Prüfung erstellen"),
+      el("button", { class: "knopf grau voll", onclick: () => protokollZweisprachigPruefung(s, pruefId) },
+        "PDF Deutsch / Arabisch", el("span", { lang: "ar" }, " · عربي")),
       el("button", { class: "knopf rot voll", onclick: async () => {
         if (await frageLoeschen(`${pruefungTitel(e)} vom ${tagText(p.tag)} löschen?`)) {
           karte.pruefungLoeschen(id, pruefId); location.hash = `#/s/${id}/pruefung`;
@@ -622,6 +649,8 @@
     inhalt.push(el("div", { class: "menue" },
       el("button", { class: "knopf grau voll", onclick: () => pdfErstellen(s, "pruefung", simId) },
         "PDF dieser Simulation erstellen"),
+      el("button", { class: "knopf grau voll", onclick: () => protokollZweisprachig(s, "pruefung", simId) },
+        "PDF Deutsch / Arabisch", el("span", { lang: "ar" }, " · عربي")),
       el("button", { class: "knopf rot voll", onclick: async () => {
         if (await frageLoeschen(`Prüfungssimulation (${simDatum(sim)}) löschen?`)) {
           karte.simulationLoeschen(id, simId); location.hash = `#/s/${id}/pruefung`;
@@ -731,6 +760,125 @@
     }
   }
 
+  // ---------- Zweisprachiges Protokoll (Deutsch / Arabisch) ----------
+
+  const AR = () => window.Arabisch;
+  const FARBE_STUFE = [null, "blau", "gelb", "gruen"];
+  const FARBE_AMPEL = [null, "gruen", "gelb", "rot"];
+
+  const protokollTexte = () => ({
+    notizen: { de: "Notizen", ar: AR().TEXTE.notizen },
+    fortsetzung: { de: "(Fortsetzung)", ar: AR().TEXTE.fortsetzung },
+    unterschrift: { de: "Unterschrift Fahrlehrer/in", ar: AR().TEXTE.unterschrift },
+    seite: (i, n) => ({ de: `Seite ${i} von ${n}`, ar: AR().TEXTE.seite(i, n) }),
+  });
+
+  /** Wert eines Punktes auf Deutsch und Arabisch, mit Farbe */
+  function zweisprachigerWert(s, p, simId) {
+    const A = AR(), w = karte.stufe(s.id, p.id, simId);
+    if (p.art === "ampel") return { wert: { de: AMPEL[w], ar: A.AMPEL[w] }, farbe: FARBE_AMPEL[w] };
+    if (p.art === "haken") return { wert: { de: w ? "erledigt" : "offen", ar: A.HAKEN[w ? 1 : 0] }, farbe: w ? "gruen" : null };
+    if (p.art === "zaehler") {
+      return { wert: { de: `${w} von ${p.ziel}`, ar: A.TEXTE.zaehler(w, p.ziel) },
+        farbe: w >= p.ziel ? "gruen" : w > 0 ? "gelb" : null };
+    }
+    return { wert: { de: STUFEN[w], ar: A.STUFEN[w] }, farbe: FARBE_STUFE[w] };
+  }
+
+  async function protokollTeilen(bauen, dateiname, titel) {
+    let bytes;
+    try {
+      bytes = PdfZweisprachig.protokollAlsPdf(bauen());
+    } catch (e) {
+      alert("PDF konnte nicht erstellt werden: " + e.message);
+      return;
+    }
+    try {
+      await dateiWeitergeben(new File([bytes], dateiname, { type: "application/pdf" }), titel);
+    } catch (e) {
+      if (e.name !== "AbortError") alert("PDF konnte nicht geteilt werden: " + e.message);
+    }
+  }
+
+  /** Ausbildungskarte oder Prüfungsvorbereitung (Simulation von heute bzw. simId) */
+  function protokollZweisprachig(s, kartenId, simId) {
+    const A = AR(), T = A.TEXTE;
+    const istPruefung = kartenId === "pruefung";
+    simId = simId || undefined;
+    const heute = datum(new Date());
+    const { fertig, gesamt } = karte.fortschritt(s.id, { karte: kartenId }, simId);
+    const sim = istPruefung ? (simId ? karte.simulation(s.id, simId) : karte.simulationHeute(s.id)) : null;
+    const tag = Ausbildungskarte.tagSchluessel(sim && !sim.ohneDatum ? new Date(sim.datum) : new Date());
+    protokollTeilen(() => {
+      let ergebnis;
+      if (istPruefung) {
+        const e = karte.pruefungsErgebnis(s.id, simId);
+        const st = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch nicht bewertet" }[e.status];
+        const vom = e.datum ? datum(e.datum) : null;
+        ergebnis = {
+          de: `Prüfungssimulation${vom ? ` vom ${vom}` : ""}: ${st} – ${e.schwer} schwere, ${e.leicht} leichte Fehler ` +
+            `(Grenze ${e.grenze})` + (e.offen ? ` · ${e.offen} nicht geprüft` : ""),
+          ar: T.simulationErgebnis({ ...e, datum: vom }),
+          farbe: { bestanden: "gruen", nicht_bestanden: "rot" }[e.status],
+        };
+      }
+      return {
+        titel: {
+          de: `${istPruefung ? "Prüfungsvorbereitung" : "Ausbildungsdiagrammkarte"}\n${s.name}`,
+          ar: `${istPruefung ? T.pruefungsvorbereitung : T.ausbildungskarte}\n${s.name}`,
+        },
+        info: [
+          { de: `Stand: ${heute}`, ar: T.stand(heute) },
+          { de: `Ausbildung seit ${tagText(s.beginn)}`, ar: T.ausbildungSeit(tagText(s.beginn)) },
+          istPruefung
+            ? { de: `${fertig} von ${gesamt} Punkten erledigt`, ar: T.erledigt(fertig, gesamt) }
+            : { de: `${fertig} von ${gesamt} Punkten beherrscht`, ar: T.beherrscht(fertig, gesamt) },
+        ],
+        ergebnis,
+        abschnitte: karte.kategorien(kartenId).filter((k) => k.punkte.length).map((kat) => ({
+          de: kat.name, ar: A.name(kat),
+          spalte: kat.art === "ampel" ? { de: "Bewertung", ar: T.spalteBewertung } : { de: "Stand", ar: T.spalteStand },
+          punkte: kat.punkte.map((p) => ({ de: p.name, ar: A.name(p), ...zweisprachigerWert(s, p, simId) })),
+        })),
+        notiz: istPruefung ? sim && sim.notiz : karte.ausbildungsNotiz(s.id),
+        texte: protokollTexte(),
+      };
+    }, `${istPruefung ? "Pruefungsvorbereitung" : "Ausbildungskarte"}_${dateinamenTeil(s.name)}_${tag}_DE-AR.pdf`,
+    `${istPruefung ? "Prüfungsvorbereitung" : "Ausbildungskarte"} – ${s.name}`);
+  }
+
+  function protokollZweisprachigPruefung(s, pruefId) {
+    const A = AR(), T = A.TEXTE;
+    const p = karte.pruefungById(s.id, pruefId);
+    const e = karte.pruefungAuswertung(s.id, pruefId);
+    protokollTeilen(() => {
+      const st = { bestanden: "BESTANDEN", nicht_bestanden: "NICHT BESTANDEN", offen: "noch kein Ergebnis" }[e.status];
+      return {
+        titel: { de: `${pruefungTitel(e)}\n${s.name}`, ar: `${T.praktischePruefung(e.versuch)}\n${s.name}` },
+        info: [
+          { de: `Prüfungstag: ${tagText(p.tag)}`, ar: T.pruefungstag(tagText(p.tag)) },
+          { de: `Ausbildung seit ${tagText(s.beginn)}`, ar: T.ausbildungSeit(tagText(s.beginn)) },
+        ],
+        ergebnis: {
+          de: `Ergebnis${e.vomPruefer ? " laut Prüfer" : ""}: ${st} – ${e.schwer} schwere, ${e.leicht} leichte Fehler` +
+            (e.offen ? ` · ${e.offen} nicht geprüft` : ""),
+          ar: T.pruefungErgebnis(e),
+          farbe: { bestanden: "gruen", nicht_bestanden: "rot" }[e.status],
+        },
+        abschnitte: p.kategorien.map((kat) => ({
+          de: kat.name, ar: A.name(kat),
+          spalte: { de: "Bewertung", ar: T.spalteBewertung },
+          punkte: kat.punkte.map((x) => {
+            const w = karte.pruefungWert(s.id, pruefId, x.id);
+            return { de: x.name, ar: A.name(x), wert: { de: AMPEL[w], ar: A.AMPEL[w] }, farbe: FARBE_AMPEL[w] };
+          }),
+        })),
+        notiz: p.notiz,
+        texte: protokollTexte(),
+      };
+    }, `Pruefung_${e.versuch}_${dateinamenTeil(s.name)}_${p.tag}_DE-AR.pdf`, `${pruefungTitel(e)} – ${s.name}`);
+  }
+
   /** Nur ASCII im Dateinamen: Umlaute werden umgeschrieben, manche Browser verwerfen sonst den Namen. */
   const dateinamenTeil = (text) =>
     text.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue")
@@ -741,7 +889,15 @@
   /** Auf dem Handy: Teilen-Menü (Dateien, Mail, Drucken …). Sonst: normaler Download. */
   async function dateiWeitergeben(datei, titel) {
     if (navigator.canShare && navigator.canShare({ files: [datei] })) {
-      await navigator.share({ files: [datei], title: titel });
+      try {
+        await navigator.share({ files: [datei], title: titel });
+      } catch (e) {
+        if (e.name !== "NotAllowedError") throw e;
+        // Hat das Erzeugen zu lange gedauert, verlangt der Browser ein erneutes Antippen.
+        if (await oeffneDialog({ titel: "PDF ist fertig", text: datei.name, ok: "Teilen" })) {
+          await navigator.share({ files: [datei], title: titel });
+        }
+      }
       return;
     }
     const a = el("a", { href: URL.createObjectURL(datei), download: datei.name });
