@@ -317,3 +317,18 @@ dialog input[hidden], dialog button[hidden] { display: none; }
 .fs-top .fs-anzahl { background: #fbe1e1; color: #a62b2b; }
 .fs-stunden { flex-basis: 100%; color: var(--leise); font-size: 13px; }
 .knopf:disabled { opacity: .5; }
+
+/* ---------- Anleitung ---------- */
+.anleitung ol.schritte { padding-left: 0; list-style: none; counter-reset: schritt; }
+.anleitung ol.schritte > li {
+  counter-increment: schritt; position: relative; margin: 0 0 10px; padding: 12px 14px 12px 54px;
+  border-radius: var(--radius); background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
+.anleitung ol.schritte > li::before {
+  content: counter(schritt); position: absolute; left: 12px; top: 10px; width: 30px; height: 30px;
+  border-radius: 50%; background: var(--kopf); color: #fff; font-weight: 700; text-align: center; line-height: 30px;
+}
+.anleitung ul { padding-left: 20px; }
+.anleitung li { margin-bottom: 6px; }
+.anleitung ol.schritte ul { margin-top: 6px; }
+.hinweis a { color: inherit; font-weight: 600; }

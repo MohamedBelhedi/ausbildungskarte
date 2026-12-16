@@ -146,6 +146,7 @@
 
   /** Impressum, Datenschutz und Quellcode – auf der Startseite und auf dem Sperrbildschirm erreichbar. */
   const rechtlicheLinks = () => el("p", { class: "fuss" },
+    el("a", { href: "anleitung.html" }, "Installieren"), " · ",
     el("a", { href: "impressum.html" }, "Impressum"), " · ",
     el("a", { href: "datenschutz.html" }, "Datenschutz"), " · ",
     el("a", { href: "https://github.com/MohamedBelhedi/ausbildungskarte", rel: "noopener" }, "Open Source"));
@@ -163,7 +164,7 @@
       kinder.push(el("div", { class: "hinweis" },
         el("button", { class: "mini", "aria-label": "Hinweis schließen",
           onclick: () => { localStorage.setItem("hinweis-weg", "1"); render(); } }, "OK"),
-        text,
+        text, " ", el("a", { href: "anleitung.html" }, "Anleitung Schritt für Schritt"),
         installEreignis && el("div", { style: "margin-top:10px" },
           el("button", { class: "knopf", onclick: installieren }, "Jetzt installieren"))));
     }

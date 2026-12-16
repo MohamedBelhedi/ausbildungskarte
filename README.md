@@ -118,6 +118,9 @@ neue Standard-Kategorien (z. B. Verkehrsbeobachtung, Sonderfahrten, Vorfahrt & L
 
 ## Installieren (für die Fahrlehrer)
 
+Ausführliche Schritt-für-Schritt-Anleitung zum Weitergeben an Kollegen:
+**https://mohamedbelhedi.github.io/ausbildungskarte/anleitung.html** (auch in der App unten unter „Installieren“).
+
 - **iPhone:** Link in **Safari** öffnen → *Teilen* → *Zum Home-Bildschirm*.
 - **Android:** Link in Chrome öffnen → *App installieren* (oder Menü → *Zum Startbildschirm hinzufügen*).
 
