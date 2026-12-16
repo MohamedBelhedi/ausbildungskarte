@@ -523,6 +523,10 @@ test("Arabisch: Wörterbuch deckt alle Standardtexte ab, eigene Bezeichnungen", 
     if (k.hinweis && !Arabisch.uebersetzen(k.hinweis)) fehlend.push(k.hinweis);
     for (const p of k.punkte) if (!Arabisch.uebersetzen(p.name)) fehlend.push(p.name);
   }
+  for (const g of karte.fahrstundenVorlage) {
+    if (!Arabisch.uebersetzen(g.name)) fehlend.push(g.name);
+    for (const p of g.punkte) if (!Arabisch.uebersetzen(p.name)) fehlend.push(p.name);
+  }
   assert.deepStrictEqual(fehlend, []);
   assert.strictEqual(Arabisch.AMPEL.length, AMPEL.length);
   assert.strictEqual(Arabisch.STUFEN.length, STUFEN.length);
@@ -550,4 +554,79 @@ test("Arabisch: Wörterbuch deckt alle Standardtexte ab, eigene Bezeichnungen", 
   const pr = karte.pruefungAnlegen(s.id, "2026-12-16");
   const prPorta = pr.kategorien.find((k) => k.name === "Porta");
   assert.deepStrictEqual([prPorta.ar, prPorta.punkte[0].ar], ["بورتا", "النفق"]);
+});
+
+test("Fahrstunde: Fehler antippen, je Stunde mit Datum, häufigste Fehler", () => {
+  const { karte, speicher } = neueKarte();
+  let jetzt = new Date(2026, 11, 15, 14, 30);
+  karte.jetzt = () => jetzt;
+  const vorlage = karte.fahrstundenVorlage;
+  assert.deepStrictEqual(vorlage.map((g) => g.name),
+    ["Verkehrsbeobachtung", "Geschwindigkeit", "Fahrzeugpositionierung", "Vorfahrt & Verkehrsregeln", "Fahrzeugbedienung"]);
+  const finde = (n) => vorlage.flatMap((g) => g.punkte).find((p) => p.name === n);
+  const schulter = finde("Schulterblick vergessen"), schnell = finde("Zu schnell"), zoeger = finde("Zu zögerlich");
+  const s = karte.schuelerHinzufuegen("Gomez");
+
+  // Gestern: dreimal Schulterblick, einmal zu schnell
+  assert.strictEqual(karte.fahrstundeHeute(s.id), null);
+  assert.strictEqual(karte.fahrstundeZaehlen(s.id, null, schulter, -1), 0); // Minus legt nichts an
+  assert.strictEqual(karte.fahrstunden(s.id).length, 0);
+  for (let i = 0; i < 3; i++) karte.fahrstundeZaehlen(s.id, null, schulter, 1);
+  karte.fahrstundeZaehlen(s.id, null, schnell, 1);
+  const gestern = karte.fahrstundeHeute(s.id);
+  assert.strictEqual(karte.fahrstundeAnzahl(s.id, null, schulter.id), 3);
+  assert.strictEqual(karte.fahrstundeSumme(gestern), 4);
+
+  // Heute: neue, leere Stunde; gestern bleibt
+  jetzt = new Date(2026, 11, 16, 9, 0);
+  assert.strictEqual(karte.fahrstundeAnzahl(s.id, null, schulter.id), 0);
+  karte.fahrstundeZaehlen(s.id, null, schulter, 1);
+  karte.fahrstundeZaehlen(s.id, null, zoeger, 1);
+  karte.fahrstundeZaehlen(s.id, null, zoeger, 1);
+  karte.fahrstundeZaehlen(s.id, null, zoeger, -1);
+  karte.fahrstundeNotizSetzen(s.id, null, "Kreisverkehr am Bahnhof üben");
+  const heute = karte.fahrstundeHeute(s.id);
+  assert.notStrictEqual(heute.id, gestern.id);
+  assert.deepStrictEqual(karte.fahrstundeFehlerListe(heute).map((f) => [f.name, f.anzahl]),
+    [["Schulterblick vergessen", 1], ["Zu zögerlich", 1]]);
+  assert.strictEqual(karte.fahrstundeAnzahl(s.id, gestern.id, schulter.id), 3);
+
+  // Häufigste Fehler über alle Stunden
+  const top = karte.haeufigsteFehler(s.id);
+  assert.deepStrictEqual(top.map((f) => [f.name, f.anzahl, f.stunden]),
+    [["Schulterblick vergessen", 4, 2], ["Zu schnell", 1, 1], ["Zu zögerlich", 1, 1]]);
+  assert.strictEqual(karte.haeufigsteFehler(s.id, 1).length, 2); // nur die letzte Stunde
+
+  // Vorlage ändern: frühere Stunden behalten Namen; eigener Punkt zählbar
+  karte.fsUmbenennen(vorlage[0].id, schulter.id, "Kein Schulterblick");
+  karte.fsLoeschen(vorlage[1].id, schnell.id);
+  assert.strictEqual(karte.fahrstunde(s.id, gestern.id).fehler[schnell.id].name, "Zu schnell");
+  const eigen = karte.fsPunktHinzufuegen(vorlage[2].id, "Weserbrücke: falsche Spur");
+  karte.fsArabischSetzen(vorlage[2].id, eigen.id, "جسر فيزر: مسار خاطئ");
+  karte.fahrstundeZaehlen(s.id, null, karte.fsGruppe(vorlage[2].id).punkte.at(-1), 1);
+  assert.strictEqual(karte.fahrstundeHeute(s.id).fehler[eigen.id].ar, "جسر فيزر: مسار خاطئ");
+
+  // Weitere Stunde am selben Tag, leere wird nicht verdoppelt; Datum ändern; Neuladen
+  const zweite = karte.neueFahrstunde(s.id);
+  assert.strictEqual(karte.neueFahrstunde(s.id).id, zweite.id);
+  assert.strictEqual(karte.fahrstunden(s.id).length, 3);
+  karte.fahrstundeDatumSetzen(s.id, heute.id, "2026-12-10");
+  assert.strictEqual(karte.fahrstunden(s.id).at(-1).id, heute.id); // jetzt die älteste
+  assert.throws(() => karte.fahrstundeDatumSetzen(s.id, heute.id, "2026-12-24"), /Zukunft/);
+  const neu = new Karte(speicher);
+  assert.strictEqual(neu.fahrstunden(s.id).length, 3);
+  assert.strictEqual(neu.fahrstunde(s.id, heute.id).notiz, "Kreisverkehr am Bahnhof üben");
+  neu.fahrstundeLoeschen(s.id, gestern.id);
+  assert.strictEqual(neu.fahrstunden(s.id).length, 2);
+});
+
+test("Fahrstunde: ältere Daten bekommen die Standardvorlage", () => {
+  const { karte } = neueKarte();
+  karte.schuelerHinzufuegen("A");
+  const alt = JSON.parse(JSON.stringify(karte.daten));
+  delete alt.fahrstunde;
+  delete alt.schueler[0].fahrstunden;
+  const { karte: k2 } = neueKarte(alt);
+  assert.strictEqual(k2.fahrstundenVorlage.length, 5);
+  assert.deepStrictEqual(k2.schueler[0].fahrstunden, []);
 });

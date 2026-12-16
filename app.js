@@ -5,6 +5,8 @@
  *                             #/s/<id>/pruefung           → Prüfungskarte (Simulation von heute)
  *                             #/s/<id>/pruefung/<simId>   → eine frühere Prüfungssimulation
  *                             #/s/<id>/pp/<pruefId>       → Karte einer praktischen Prüfung
+ *                             #/s/<id>/fahrstunde         → Fahrstunde von heute (Fehler antippen)
+ *                             #/s/<id>/fs/<fsId>          → eine frühere Fahrstunde
  */
 (function () {
   "use strict";
@@ -217,6 +219,17 @@
 
   // ---------- Ansicht 2: Karte eines Schülers ----------
 
+  /** Reiter oben: Ausbildung · Prüfung · Fahrstunde */
+  function reiter(id, aktiv) {
+    const liste = [["ausbildung", "Ausbildung", ""], ["pruefung", "Prüfung", "/pruefung"], ["fahrstunde", "Fahrstunde", "/fahrstunde"]];
+    return el("div", { class: "reiter", role: "tablist" },
+      liste.map(([k, text, pfad]) => el("button", {
+        role: "tab", "aria-selected": k === aktiv ? "true" : "false",
+        class: k === aktiv ? "aktiv" : "",
+        onclick: () => { location.hash = `#/s/${id}${pfad}`; },
+      }, text)));
+  }
+
   function zeigeSchueler(id, kartenId) {
     const s = karte.schuelerById(id);
     if (!s) { location.hash = "#/"; return; }
@@ -225,12 +238,7 @@
     const bereit = istPruefung && karte.pruefungsreif(id);
 
     const inhalt = [
-      el("div", { class: "reiter", role: "tablist" },
-        KARTEN.map((k) => el("button", {
-          role: "tab", "aria-selected": k.id === kartenId ? "true" : "false",
-          class: k.id === kartenId ? "aktiv" : "",
-          onclick: () => { location.hash = `#/s/${id}${k.id === "pruefung" ? "/pruefung" : ""}`; },
-        }, k.id === "pruefung" ? "Prüfung" : k.name))),
+      reiter(id, kartenId),
       el("div", { class: "gesamt" },
         el("div", { class: "zeile" },
           el("span", {}, `${fertig} von ${gesamt} ${istPruefung ? "erledigt" : "beherrscht"}`),
@@ -627,6 +635,207 @@
       el("div", { class: "inhalt" }, inhalt));
   }
 
+  // ---------- Fahrstunde: Fehler während der Stunde antippen ----------
+
+  const uhrzeit = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const hinweisText = (n) => (n === 1 ? "1 Hinweis" : `${n} Hinweise`);
+
+  /** Gezählte Fehler einer Stunde nach den Gruppen der Vorlage; Entferntes unter „Weitere“ */
+  function fsGruppiert(fs) {
+    const gruppen = [];
+    const bekannt = new Set();
+    for (const g of karte.fahrstundenVorlage) {
+      const eintraege = g.punkte.filter((p) => fs.fehler[p.id])
+        .map((p) => { bekannt.add(p.id); return { id: p.id, ...fs.fehler[p.id] }; });
+      if (eintraege.length) gruppen.push({ gruppe: g, eintraege });
+    }
+    const rest = karte.fahrstundeFehlerListe(fs).filter((f) => !bekannt.has(f.id));
+    if (rest.length) gruppen.push({ gruppe: { name: "Weitere", ar: Arabisch.TEXTE.weitere }, eintraege: rest });
+    return gruppen;
+  }
+
+  const kurzFehler = (fs, max = 3) => karte.fahrstundeFehlerListe(fs).slice(0, max)
+    .map((f) => `${f.name} ×${f.anzahl}`).join(" · ");
+
+  function zeigeFahrstunde(id, fsId) {
+    const s = karte.schuelerById(id);
+    if (!s) { location.hash = "#/"; return; }
+    const fs = fsId ? karte.fahrstunde(id, fsId) : karte.fahrstundeHeute(id);
+    if (fsId && !fs) { location.hash = `#/s/${id}/fahrstunde`; return; }
+    const summe = fs ? karte.fahrstundeSumme(fs) : 0;
+    const inhalt = [];
+    if (!fsId) inhalt.push(reiter(id, "fahrstunde"));
+
+    // Kopf mit Datum und Summe
+    const wann = fsId ? `Fahrstunde vom ${datum(fs.datum)}, ${uhrzeit(fs.datum)} Uhr` : `Fahrstunde heute, ${datum(new Date())}`;
+    inhalt.push(el("div", { class: "ergebnis fs-kasten" },
+      el("div", { class: "ergebnis-datum" }, wann,
+        fs && !karte.fahrstundeLeer(fs) && el("button", { class: "link klein datum-aendern", onclick: async () => {
+          const t = await frageDatum("Datum der Fahrstunde", "An welchem Tag war die Fahrstunde?",
+            Ausbildungskarte.tagSchluessel(new Date(fs.datum)));
+          if (!t) return;
+          try { karte.fahrstundeDatumSetzen(id, fs.id, t); } catch (e) { await zeigeHinweis("Datum nicht gespeichert", e.message); }
+          render();
+        } }, "Datum ändern")),
+      el("div", { class: "ergebnis-kopf" },
+        el("strong", {}, summe ? hinweisText(summe) : "Noch nichts notiert"),
+        el("span", {}, fsId ? (kurzFehler(fs) || "Keine Fehler notiert")
+          : "Während der Fahrt antippen, was nicht klappt – jeder Tipp zählt eins hoch. Mit − korrigieren.")),
+      !fsId && fs && !karte.fahrstundeLeer(fs) && el("button", { class: "link", onclick: () => {
+        karte.neueFahrstunde(id); render();
+      } }, "Weitere Fahrstunde starten")));
+
+    // Häufigste Fehler über die letzten Stunden
+    if (!fsId) {
+      const top = karte.haeufigsteFehler(id, 10).slice(0, 5);
+      if (top.length) {
+        inhalt.push(el("section", { class: "kategorie fs-top" },
+          el("div", { class: "kategorie-kopf" }, el("h2", {}, "Häufigste Fehler"),
+            el("span", { class: "zahl" }, "letzte 10 Stunden")),
+          top.map((f) => el("div", { class: "punkt" },
+            el("span", { class: "name" }, f.name),
+            el("span", { class: "fs-anzahl" }, `×${f.anzahl}`),
+            el("small", { class: "fs-stunden" }, f.stunden === 1 ? "in 1 Stunde" : `in ${f.stunden} Stunden`)))));
+      }
+    }
+
+    // Gruppen der Vorlage zum Antippen
+    const zeile = (name, anzahl, plus, minus) => el("div", { class: "punkt fs-zeile" + (anzahl ? " gezaehlt" : "") },
+      el("button", { class: "fs-plus", "aria-label": `${name}: eins mehr (jetzt ${anzahl})`, onclick: () => { plus(); render(); } },
+        el("span", { class: "name" }, name),
+        el("span", { class: "fs-anzahl" }, anzahl ? `×${anzahl}` : "+")),
+      el("button", { class: "zaehl-knopf", "aria-label": `${name}: eins weniger`, disabled: !anzahl,
+        onclick: () => { minus(); render(); } }, "−"));
+
+    for (const g of karte.fahrstundenVorlage) {
+      const kopf = el("div", { class: "kategorie-kopf" + (bearbeiten ? " bearbeiten" : "") },
+        el("h2", {}, g.name),
+        !bearbeiten && fs && el("span", { class: "zahl" },
+          g.punkte.reduce((n, p) => n + karte.fahrstundeAnzahl(id, fs.id, p.id), 0) || ""),
+        bearbeiten && el("button", { class: "mini", onclick: async () => {
+          const n = await frageText("Gruppe umbenennen", "Name", g.name);
+          if (n) { karte.fsUmbenennen(g.id, null, n); render(); }
+        } }, "Umbenennen"),
+        bearbeiten && el("button", { class: "mini", lang: "ar", "aria-label": "Arabische Bezeichnung",
+          onclick: () => fsArabischAendern(g, null) }, "عربي"),
+        bearbeiten && el("button", { class: "mini rot", onclick: async () => {
+          if (await frageLoeschen(`Gruppe „${g.name}“ aus der Notizkarte löschen? Frühere Fahrstunden behalten ihre Einträge.`)) {
+            karte.fsLoeschen(g.id, null); render();
+          }
+        } }, "Löschen"));
+      const punkte = g.punkte.map((p) => {
+        if (bearbeiten) {
+          return el("div", { class: "punkt bearbeiten-zeile" },
+            el("span", { class: "name" }, p.name,
+              Arabisch.name(p) !== p.name && el("small", { class: "ar-name", lang: "ar", dir: "rtl" }, Arabisch.name(p))),
+            el("button", { class: "mini", lang: "ar", "aria-label": `${p.name}: arabische Bezeichnung`,
+              onclick: () => fsArabischAendern(g, p) }, "عربي"),
+            el("button", { class: "mini", onclick: async () => {
+              const n = await frageText("Punkt umbenennen", "Bezeichnung", p.name);
+              if (n) { karte.fsUmbenennen(g.id, p.id, n); render(); }
+            } }, "Ändern"),
+            el("button", { class: "mini rot", onclick: async () => {
+              if (await frageLoeschen(`„${p.name}“ aus der Notizkarte löschen? Frühere Fahrstunden behalten ihre Einträge.`)) {
+                karte.fsLoeschen(g.id, p.id); render();
+              }
+            } }, "Löschen"));
+        }
+        const anzahl = fs ? karte.fahrstundeAnzahl(id, fs.id, p.id) : 0;
+        return zeile(p.name, anzahl,
+          () => karte.fahrstundeZaehlen(id, fsId || null, p, 1),
+          () => karte.fahrstundeZaehlen(id, fsId || null, p, -1));
+      });
+      inhalt.push(el("section", { class: "kategorie" }, kopf, punkte,
+        el("button", { class: "link", onclick: async () => {
+          const n = await frageText(`Neuer Punkt: ${g.name}`, "z. B. Kreisverkehr Bahnhof: falsche Spur");
+          if (n) { karte.fsPunktHinzufuegen(g.id, n); render(); }
+        } }, `+ Punkt zu „${g.name}“`)));
+    }
+
+    // In einer früheren Stunde: gezählte Punkte, die nicht mehr in der Vorlage stehen
+    if (fs) {
+      const inVorlage = new Set(karte.fahrstundenVorlage.flatMap((g) => g.punkte.map((p) => p.id)));
+      const rest = karte.fahrstundeFehlerListe(fs).filter((f) => !inVorlage.has(f.id));
+      if (rest.length) {
+        inhalt.push(el("section", { class: "kategorie" },
+          el("div", { class: "kategorie-kopf" }, el("h2", {}, "Weitere")),
+          rest.map((f) => zeile(f.name, f.anzahl,
+            () => karte.fahrstundeZaehlen(id, fs.id, f, 1),
+            () => karte.fahrstundeZaehlen(id, fs.id, f, -1)))));
+      }
+    }
+
+    if (bearbeiten) {
+      inhalt.push(el("div", { class: "menue" },
+        el("button", { class: "knopf grau voll", onclick: async () => {
+          const n = await frageText("Neue Gruppe", "z. B. Stadtverkehr Minden");
+          if (n) { karte.fsGruppeHinzufuegen(n); render(); }
+        } }, "+ Neue Gruppe")));
+    }
+
+    inhalt.push(notizFeld(fsId ? "Notizen zur Fahrstunde" : "Notizen zur Fahrstunde heute", fs && fs.notiz,
+      (t) => karte.fahrstundeNotizSetzen(id, fsId || null, t), "z. B. was heute gut lief, was nächstes Mal dran ist"));
+
+    // Frühere Fahrstunden
+    if (!fsId) {
+      const liste = karte.fahrstunden(id).filter((x) => x !== fs && !karte.fahrstundeLeer(x));
+      inhalt.push(el("section", { class: "kategorie simulationen fs-liste" },
+        el("div", { class: "kategorie-kopf" }, el("h2", {}, "Frühere Fahrstunden"), el("span", { class: "zahl" }, liste.length)),
+        !liste.length && el("p", { class: "punkt-leer" }, "Noch keine. Jede Fahrstunde wird mit Datum hier aufgehoben."),
+        liste.map((x) => {
+          const n = karte.fahrstundeSumme(x);
+          if (bearbeiten) {
+            return el("div", { class: "punkt" },
+              el("span", { class: "name" }, datum(x.datum), el("small", {}, ` · ${hinweisText(n)}`)),
+              el("button", { class: "mini rot", onclick: async () => {
+                if (await frageLoeschen(`Fahrstunde vom ${datum(x.datum)} löschen?`)) { karte.fahrstundeLoeschen(id, x.id); render(); }
+              } }, "Löschen"));
+          }
+          return el("button", { class: "punkt", onclick: () => { location.hash = `#/s/${id}/fs/${x.id}`; } },
+            el("span", { class: "name" }, datum(x.datum),
+              el("small", {}, " · " + (kurzFehler(x, 2) || "nur Notiz"))),
+            el("span", { class: "stufe sim-offen" }, hinweisText(n)));
+        })));
+    }
+
+    if (!bearbeiten) {
+      inhalt.push(el("div", { class: "menue" },
+        el("button", { class: "knopf grau voll", disabled: !fs, onclick: () => fs && pdfFahrstunde(s, fs.id) },
+          "PDF erstellen (teilen / drucken)"),
+        el("button", { class: "knopf grau voll", disabled: !fs, onclick: () => fs && protokollZweisprachigFahrstunde(s, fs.id) },
+          "PDF Deutsch / Arabisch", el("span", { lang: "ar" }, " · عربي")),
+        fsId && el("button", { class: "knopf rot voll", onclick: async () => {
+          if (await frageLoeschen(`Fahrstunde vom ${datum(fs.datum)} löschen?`)) {
+            karte.fahrstundeLoeschen(id, fs.id); location.hash = `#/s/${id}/fahrstunde`;
+          }
+        } }, "Diese Fahrstunde löschen")));
+    }
+
+    app.replaceChildren(
+      el("header", { class: "kopf" },
+        fsId
+          ? el("button", { onclick: () => { bearbeiten = false; location.hash = `#/s/${id}/fahrstunde`; }, "aria-label": "Zurück zur Fahrstunde" }, "‹ Zurück")
+          : el("button", { onclick: () => { bearbeiten = false; location.hash = "#/"; }, "aria-label": "Zurück zur Liste" }, "‹ Zurück"),
+        el("h1", {}, s.name),
+        el("button", { class: bearbeiten ? "aktiv" : "", onclick: () => { bearbeiten = !bearbeiten; render(); } },
+          bearbeiten ? "Fertig" : "Bearbeiten")),
+      el("div", { class: "inhalt" }, inhalt));
+  }
+
+  async function fsArabischAendern(g, p) {
+    const obj = p || g;
+    const standard = Arabisch.uebersetzen(obj.name);
+    const t = await oeffneDialog({
+      titel: "Arabische Bezeichnung",
+      text: `Für das zweisprachige PDF: „${obj.name}“. ` +
+        (standard ? "Leer lassen = Standardübersetzung." : "Leer lassen = der deutsche Text erscheint auch auf der arabischen Seite."),
+      eingabe: obj.ar || "", hinweis: standard || "auf Arabisch", ok: "Speichern", leerErlaubt: true,
+    });
+    if (t === null) return;
+    karte.fsArabischSetzen(g.id, p ? p.id : null, t);
+    render();
+  }
+
   // ---------- Ansicht 3: eine frühere Prüfungssimulation (nur ansehen) ----------
 
   function zeigeSimulation(id, simId) {
@@ -879,6 +1088,66 @@
     }, `Pruefung_${e.versuch}_${dateinamenTeil(s.name)}_${p.tag}_DE-AR.pdf`, `${pruefungTitel(e)} – ${s.name}`);
   }
 
+  async function pdfFahrstunde(s, fsId) {
+    const fs = karte.fahrstunde(s.id, fsId);
+    const summe = karte.fahrstundeSumme(fs);
+    const top = karte.haeufigsteFehler(s.id).slice(0, 5);
+    const abschnitte = fsGruppiert(fs).map(({ gruppe, eintraege }) => ({
+      name: gruppe.name, spaltenName: "Anzahl",
+      punkte: eintraege.map((f) => ({ name: f.name, wert: `${f.anzahl}×`, farbe: f.anzahl >= 3 ? "rot" : "gelb" })),
+    }));
+    if (top.length) {
+      abschnitte.push({ name: "Häufigste Fehler (alle Fahrstunden)", spaltenName: "Anzahl",
+        punkte: top.map((f) => ({ name: f.name, wert: `${f.anzahl}× (${f.stunden} Std.)` })) });
+    }
+    const bytes = PdfKarte.karteAlsPdf({
+      titel: `Fahrstunde – ${s.name}`,
+      info: `Fahrstunde vom ${datum(fs.datum)}, ${uhrzeit(fs.datum)} Uhr · Ausbildung seit ${tagText(s.beginn)} · ` +
+        (summe ? hinweisText(summe) : "keine Fehler notiert"),
+      spalten: STUFEN.slice(1),
+      abschnitte,
+      notiz: fs.notiz,
+    });
+    const name = `Fahrstunde_${dateinamenTeil(s.name)}_${Ausbildungskarte.tagSchluessel(new Date(fs.datum))}.pdf`;
+    try {
+      await dateiWeitergeben(new File([bytes], name, { type: "application/pdf" }), `Fahrstunde – ${s.name}`);
+    } catch (e) {
+      if (e.name !== "AbortError") alert("PDF konnte nicht erstellt werden: " + e.message);
+    }
+  }
+
+  function protokollZweisprachigFahrstunde(s, fsId) {
+    const A = AR(), T = A.TEXTE;
+    const fs = karte.fahrstunde(s.id, fsId);
+    const summe = karte.fahrstundeSumme(fs);
+    protokollTeilen(() => {
+      const anzahl = { de: "Anzahl", ar: T.spalteAnzahl };
+      const abschnitte = fsGruppiert(fs).map(({ gruppe, eintraege }) => ({
+        de: gruppe.name, ar: A.name(gruppe), spalte: anzahl,
+        punkte: eintraege.map((f) => ({ de: f.name, ar: A.name(f),
+          wert: { de: `${f.anzahl}×`, ar: T.mal(f.anzahl) }, farbe: f.anzahl >= 3 ? "rot" : "gelb" })),
+      }));
+      const top = karte.haeufigsteFehler(s.id).slice(0, 5);
+      if (top.length) {
+        abschnitte.push({ de: "Häufigste Fehler (alle Fahrstunden)", ar: T.haeufigste, spalte: anzahl,
+          punkte: top.map((f) => ({ de: f.name, ar: A.name(f),
+            wert: { de: `${f.anzahl}× (${f.stunden} Std.)`, ar: T.inStunden(f.anzahl, f.stunden) }, farbe: null })) });
+      }
+      return {
+        titel: { de: `Fahrstunde\n${s.name}`, ar: `${T.fahrstunde}\n${s.name}` },
+        info: [
+          { de: `Fahrstunde vom ${datum(fs.datum)}, ${uhrzeit(fs.datum)} Uhr`, ar: T.fahrstundeVom(datum(fs.datum), uhrzeit(fs.datum)) },
+          { de: `Ausbildung seit ${tagText(s.beginn)}`, ar: T.ausbildungSeit(tagText(s.beginn)) },
+          { de: summe ? `Insgesamt ${hinweisText(summe)}` : "Keine Fehler notiert", ar: T.hinweise(summe) },
+        ],
+        abschnitte,
+        notiz: fs.notiz,
+        texte: protokollTexte(),
+      };
+    }, `Fahrstunde_${dateinamenTeil(s.name)}_${Ausbildungskarte.tagSchluessel(new Date(fs.datum))}_DE-AR.pdf`,
+    `Fahrstunde – ${s.name}`);
+  }
+
   /** Nur ASCII im Dateinamen: Umlaute werden umgeschrieben, manche Browser verwerfen sonst den Namen. */
   const dateinamenTeil = (text) =>
     text.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue")
@@ -1118,10 +1387,13 @@
 
   function render() {
     if (gesperrt) { zeigeSperre(); letzteAnsicht = "sperre"; return; }
-    const treffer = location.hash.match(/^#\/s\/([^/]+)(\/pruefung(?:\/([^/]+))?|\/pp\/([^/]+))?$/);
+    const treffer = location.hash.match(
+      /^#\/s\/([^/]+)(\/pruefung(?:\/([^/]+))?|\/pp\/([^/]+)|\/fahrstunde|\/fs\/([^/]+))?$/);
     const ansicht = treffer ? "s:" + treffer[1] + (treffer[2] || "") : "liste";
     const scroll = ansicht === letzteAnsicht ? window.scrollY : 0;
-    if (treffer && treffer[4]) zeigePruefung(treffer[1], treffer[4]);
+    if (treffer && treffer[5]) zeigeFahrstunde(treffer[1], treffer[5]);
+    else if (treffer && treffer[2] === "/fahrstunde") zeigeFahrstunde(treffer[1], null);
+    else if (treffer && treffer[4]) zeigePruefung(treffer[1], treffer[4]);
     else if (treffer && treffer[3]) zeigeSimulation(treffer[1], treffer[3]);
     else if (treffer) zeigeSchueler(treffer[1], treffer[2] && treffer[2].startsWith("/pruefung") ? "pruefung" : "ausbildung");
     else zeigeListe();

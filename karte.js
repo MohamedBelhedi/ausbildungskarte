@@ -7,7 +7,9 @@
  *   einstellungen: { fehlerGrenze },   // ab so vielen leichten Fehlern „nicht bestanden“
  *   kategorien: [{ id, name, ar?, karte: "ausbildung"|"pruefung", art, hinweis?, punkte: [{ id, name, ar?, art, ziel? }] }],
  *               // ar = eigene arabische Bezeichnung für das zweisprachige Protokoll (optional)
+ *   fahrstunde: [{ id, name, ar?, punkte: [{ id, name, ar? }] }],   // Vorlage: häufige Fehler in der Fahrstunde
  *   schueler:   [{ id, name, angelegt, beginn: "JJJJ-MM-TT", stand: { <punktId>: Zahl },
+ *                  fahrstunden: [{ id, datum, notiz?, fehler: { <punktId>: { name, ar?, anzahl } } }],
  *                  notizen: { ausbildung: Text },
  *                  simulationen: [{ id, datum, ohneDatum?, notiz?, bewertung: { <punktId>: Ampelwert } }],
  *                  pruefungen:   [{ id, tag: "JJJJ-MM-TT", ergebnis: null|"bestanden"|"nicht_bestanden", notiz?,
@@ -156,11 +158,55 @@
     }));
   }
 
+  /**
+   * Notizkarte für die Fahrstunde: häufige Fehler zum schnellen Antippen.
+   * Die gängigen Punkte aus Ausbildungs- und Prüfungskarte, als Fehler formuliert.
+   */
+  const STANDARD_FAHRSTUNDE = [
+    ["Verkehrsbeobachtung", [
+      "Schulterblick vergessen",
+      "Spiegel nicht genutzt",
+      "Blinker vergessen / zu spät",
+      "Toter Winkel nicht beachtet",
+      "Zu wenig vorausschauend",
+    ]],
+    ["Geschwindigkeit", [
+      "Zu schnell",
+      "Zu langsam",
+      "Zu zögerlich",
+      "Zu spät / zu stark gebremst",
+    ]],
+    ["Fahrzeugpositionierung", [
+      "Spur nicht gehalten",
+      "Falsch eingeordnet",
+      "Abstand zu gering",
+    ]],
+    ["Vorfahrt & Verkehrsregeln", [
+      "Vorfahrt / Rechts vor links nicht beachtet",
+      "Stoppschild: nicht angehalten",
+      "Verkehrszeichen übersehen",
+      "Fußgänger / Radfahrer übersehen",
+    ]],
+    ["Fahrzeugbedienung", [
+      "Anfahren / Kupplung",
+      "Schalten / falscher Gang",
+      "Lenktechnik",
+      "Motor abgewürgt",
+    ]],
+  ];
+
+  function standardFahrstunde() {
+    return STANDARD_FAHRSTUNDE.map(([name, punkte]) => ({
+      id: neueId(), name, punkte: punkte.map((n) => ({ id: neueId(), name: n })),
+    }));
+  }
+
   function standardDaten() {
     return {
       version: 5,
       einstellungen: { fehlerGrenze: STANDARD_FEHLERGRENZE },
       kategorien: [...standardKategorien("ausbildung"), ...standardKategorien("pruefung")],
+      fahrstunde: standardFahrstunde(),
       schueler: [],
     };
   }
@@ -246,8 +292,10 @@
       if (!Array.isArray(s.simulationen)) s.simulationen = [];
       if (!Array.isArray(s.pruefungen)) s.pruefungen = [];
       if (!s.notizen || typeof s.notizen !== "object") s.notizen = {};
+      if (!Array.isArray(s.fahrstunden)) s.fahrstunden = [];
       if (!gueltigesDatum(s.beginn)) s.beginn = tagSchluessel(s.angelegt ? new Date(s.angelegt) : new Date());
     }
+    if (!Array.isArray(d.fahrstunde)) d.fahrstunde = standardFahrstunde();
     d.einstellungen = d.einstellungen || {};
     if (!Number.isInteger(d.einstellungen.fehlerGrenze)) d.einstellungen.fehlerGrenze = STANDARD_FEHLERGRENZE;
     return d;
@@ -401,7 +449,7 @@
       const jetzt = this.jetzt();
       const s = {
         id: neueId(), name: name.trim(), angelegt: jetzt.toISOString(),
-        beginn: gueltigesDatum(beginn) ? beginn : tagSchluessel(jetzt), stand: {}, simulationen: [], pruefungen: [], notizen: {},
+        beginn: gueltigesDatum(beginn) ? beginn : tagSchluessel(jetzt), stand: {}, simulationen: [], pruefungen: [], notizen: {}, fahrstunden: [],
       };
       this.schueler.push(s);
       this.speichern();
@@ -708,6 +756,175 @@
       const s = this.schuelerById(schuelerId);
       s.pruefungen = s.pruefungen.filter((x) => x.id !== pruefId);
       this.speichern();
+    }
+
+    // ---------- Fahrstunde: Notizkarte für häufige Fehler ----------
+
+    /** Vorlage (gilt für alle Schüler) */
+    get fahrstundenVorlage() { return this.daten.fahrstunde; }
+
+    fsGruppe(gruppeId) { return this.daten.fahrstunde.find((g) => g.id === gruppeId); }
+
+    fsGruppeHinzufuegen(name) {
+      const g = { id: neueId(), name: name.trim(), punkte: [] };
+      this.daten.fahrstunde.push(g);
+      this.speichern();
+      return g;
+    }
+
+    fsPunktHinzufuegen(gruppeId, name) {
+      const p = { id: neueId(), name: name.trim() };
+      this.fsGruppe(gruppeId).punkte.push(p);
+      this.speichern();
+      return p;
+    }
+
+    /** Gruppe (punktId null) oder Punkt der Vorlage umbenennen. Bereits gezählte Stunden behalten den alten Namen. */
+    fsUmbenennen(gruppeId, punktId, name) {
+      const g = this.fsGruppe(gruppeId);
+      (punktId ? g.punkte.find((p) => p.id === punktId) : g).name = name.trim();
+      this.speichern();
+    }
+
+    /** Aus der Vorlage löschen. Frühere Fahrstunden behalten ihre gezählten Fehler. */
+    fsLoeschen(gruppeId, punktId) {
+      if (punktId) {
+        const g = this.fsGruppe(gruppeId);
+        g.punkte = g.punkte.filter((p) => p.id !== punktId);
+      } else {
+        this.daten.fahrstunde = this.daten.fahrstunde.filter((g) => g.id !== gruppeId);
+      }
+      this.speichern();
+    }
+
+    fsArabischSetzen(gruppeId, punktId, text) {
+      const g = this.fsGruppe(gruppeId);
+      const ziel = punktId ? g.punkte.find((p) => p.id === punktId) : g;
+      if (String(text || "").trim()) ziel.ar = String(text).trim(); else delete ziel.ar;
+      this.speichern();
+    }
+
+    /** Fahrstunden eines Schülers, neueste zuerst */
+    fahrstunden(schuelerId) {
+      return [...this.schuelerById(schuelerId).fahrstunden].reverse();
+    }
+
+    fahrstunde(schuelerId, fsId) {
+      return this.schuelerById(schuelerId).fahrstunden.find((x) => x.id === fsId);
+    }
+
+    /** Die neueste Fahrstunde, wenn sie von heute ist – sonst null */
+    fahrstundeHeute(schuelerId) {
+      const liste = this.schuelerById(schuelerId).fahrstunden;
+      const letzte = liste[liste.length - 1];
+      return letzte && tagSchluessel(new Date(letzte.datum)) === tagSchluessel(this.jetzt()) ? letzte : null;
+    }
+
+    fahrstundeLeer(fs) {
+      return !Object.keys(fs.fehler).length && !fs.notiz;
+    }
+
+    _fahrstundeAnlegen(s) {
+      const fs = { id: neueId(), datum: this.jetzt().toISOString(), fehler: {} };
+      s.fahrstunden.push(fs);
+      return fs;
+    }
+
+    /** Neue Fahrstunde mit aktuellem Datum (z. B. zweite Stunde am selben Tag). Eine leere wird nur neu datiert. */
+    neueFahrstunde(schuelerId) {
+      const s = this.schuelerById(schuelerId);
+      const letzte = s.fahrstunden[s.fahrstunden.length - 1];
+      if (letzte && this.fahrstundeLeer(letzte)) {
+        letzte.datum = this.jetzt().toISOString();
+        this.speichern();
+        return letzte;
+      }
+      const fs = this._fahrstundeAnlegen(s);
+      this.speichern();
+      return fs;
+    }
+
+    /** Fahrstunde zum Bearbeiten: die angegebene oder die von heute (wird bei Bedarf angelegt) */
+    _fahrstundeZiel(schuelerId, fsId, anlegen) {
+      if (fsId) return this.fahrstunde(schuelerId, fsId);
+      return this.fahrstundeHeute(schuelerId) || (anlegen ? this._fahrstundeAnlegen(this.schuelerById(schuelerId)) : null);
+    }
+
+    fahrstundeAnzahl(schuelerId, fsId, punktId) {
+      const fs = this._fahrstundeZiel(schuelerId, fsId, false);
+      return (fs && fs.fehler[punktId] && fs.fehler[punktId].anzahl) || 0;
+    }
+
+    /**
+     * Fehler zählen (+1 / −1). punkt = { id, name, ar? } aus der Vorlage.
+     * Name und arabische Bezeichnung werden mitgespeichert, damit frühere Stunden lesbar bleiben.
+     */
+    fahrstundeZaehlen(schuelerId, fsId, punkt, delta) {
+      const fs = this._fahrstundeZiel(schuelerId, fsId, delta > 0);
+      if (!fs) return 0;
+      const alt = fs.fehler[punkt.id];
+      const anzahl = Math.max(0, ((alt && alt.anzahl) || 0) + delta);
+      if (anzahl) fs.fehler[punkt.id] = { name: punkt.name, ...(punkt.ar ? { ar: punkt.ar } : {}), anzahl };
+      else delete fs.fehler[punkt.id];
+      this.speichern();
+      return anzahl;
+    }
+
+    fahrstundeNotizSetzen(schuelerId, fsId, text) {
+      const leer = !String(text).trim();
+      const fs = this._fahrstundeZiel(schuelerId, fsId, !leer);
+      if (!fs) return null;
+      if (leer) delete fs.notiz; else fs.notiz = String(text);
+      this.speichern();
+      return fs;
+    }
+
+    fahrstundeDatumSetzen(schuelerId, fsId, tag) {
+      if (!gueltigesDatum(tag)) throw new Error("Ungültiges Datum.");
+      if (tag > tagSchluessel(this.jetzt())) throw new Error("Das Datum darf nicht in der Zukunft liegen.");
+      const s = this.schuelerById(schuelerId);
+      const fs = this.fahrstunde(schuelerId, fsId);
+      const alt = new Date(fs.datum);
+      const [j, m, t] = tag.split("-").map(Number);
+      fs.datum = new Date(j, m - 1, t, alt.getHours(), alt.getMinutes(), alt.getSeconds()).toISOString();
+      s.fahrstunden.sort((a, b) => new Date(a.datum) - new Date(b.datum));
+      this.speichern();
+    }
+
+    fahrstundeLoeschen(schuelerId, fsId) {
+      const s = this.schuelerById(schuelerId);
+      s.fahrstunden = s.fahrstunden.filter((x) => x.id !== fsId);
+      this.speichern();
+    }
+
+    /** Summe aller Fehler einer Stunde */
+    fahrstundeSumme(fs) {
+      return Object.values(fs.fehler).reduce((n, f) => n + f.anzahl, 0);
+    }
+
+    /** Fehler einer Stunde, häufigste zuerst: [{ id, name, ar?, anzahl }] */
+    fahrstundeFehlerListe(fs) {
+      return Object.entries(fs.fehler).map(([id, f]) => ({ id, ...f }))
+        .sort((a, b) => b.anzahl - a.anzahl || a.name.localeCompare(b.name, "de"));
+    }
+
+    /**
+     * Häufigste Fehler über die letzten Fahrstunden: [{ id, name, ar?, anzahl, stunden }]
+     * @param stundenAnzahl wie viele der letzten Stunden (Standard: alle)
+     */
+    haeufigsteFehler(schuelerId, stundenAnzahl) {
+      const liste = this.fahrstunden(schuelerId).slice(0, stundenAnzahl || undefined);
+      const summe = new Map();
+      for (const fs of liste) {
+        for (const [id, f] of Object.entries(fs.fehler)) {
+          const e = summe.get(id) || { id, name: f.name, ar: f.ar, anzahl: 0, stunden: 0 };
+          e.anzahl += f.anzahl;
+          e.stunden += 1;
+          summe.set(id, e);
+        }
+      }
+      return [...summe.values()]
+        .sort((a, b) => b.anzahl - a.anzahl || b.stunden - a.stunden || a.name.localeCompare(b.name, "de"));
     }
 
     /** Bestanden, wenn die letzte praktische Prüfung bestanden ist. */

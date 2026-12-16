@@ -98,6 +98,31 @@
     "Fahrzeugbedienung / umweltbewusste Fahrweise": "التحكم في المركبة / القيادة الصديقة للبيئة",
     "Simulierte Prüfungsfahrt bestanden": "النجاح في محاكاة امتحان القيادة",
 
+    // ---------- Fahrstunde (häufige Fehler) ----------
+    "Geschwindigkeit": "السرعة",
+    "Vorfahrt & Verkehrsregeln": "الأولوية وقواعد المرور",
+    "Fahrzeugbedienung": "التحكم في المركبة",
+    "Schulterblick vergessen": "نسيان النظر من فوق الكتف",
+    "Spiegel nicht genutzt": "عدم استخدام المرايا",
+    "Blinker vergessen / zu spät": "نسيان الغمّاز / تشغيله متأخرًا",
+    "Toter Winkel nicht beachtet": "عدم الانتباه للنقطة العمياء",
+    "Zu wenig vorausschauend": "قلة القيادة الاستباقية",
+    "Zu schnell": "سرعة زائدة",
+    "Zu langsam": "بطء زائد",
+    "Zu zögerlich": "تردد زائد",
+    "Zu spät / zu stark gebremst": "الكبح متأخرًا / بقوة زائدة",
+    "Spur nicht gehalten": "عدم الالتزام بالمسار",
+    "Falsch eingeordnet": "اتخاذ مسار خاطئ",
+    "Abstand zu gering": "مسافة الأمان غير كافية",
+    "Vorfahrt / Rechts vor links nicht beachtet": "عدم احترام الأولوية / الأولوية لليمين",
+    "Stoppschild: nicht angehalten": "علامة قف: عدم التوقف",
+    "Verkehrszeichen übersehen": "عدم الانتباه لإشارات المرور",
+    "Fußgänger / Radfahrer übersehen": "عدم الانتباه للمشاة / راكبي الدراجات",
+    "Anfahren / Kupplung": "الانطلاق / القابض",
+    "Schalten / falscher Gang": "تغيير السرعات / سرعة غير مناسبة",
+    "Lenktechnik": "تقنية التوجيه",
+    "Motor abgewürgt": "انطفاء المحرك",
+
     // ---------- Hinweise ----------
     "Rot = Vorfahrt oder Rotlicht missachtet: Prüfung nicht bestanden.":
       "أحمر = عدم احترام الأولوية أو الإشارة الحمراء: رسوب في الامتحان.",
@@ -132,6 +157,14 @@
     seite: (i, n) => `صفحة ${i} من ${n}`,
     zaehler: (w, z) => `${w} من ${z}`,
     keinErgebnis: "لا توجد نتيجة بعد",
+    fahrstunde: "درس القيادة",
+    fahrstundeVom: (d, z) => `درس القيادة بتاريخ ${d}، الساعة ${z}`,
+    hinweise: (n) => (n ? `مجموع الملاحظات: ${n}` : "لم تُسجَّل أخطاء"),
+    spalteAnzahl: "العدد",
+    mal: (n) => (n === 1 ? "مرة واحدة" : n === 2 ? "مرتان" : n <= 10 ? `${n} مرات` : `${n} مرة`),
+    haeufigste: "الأخطاء الأكثر تكرارًا (كل الدروس)",
+    inStunden: (n, m) => `${n} (في ${m} ${m === 1 ? "درس" : "دروس"})`,
+    weitere: "أخرى",
     /** z. B. „محاكاة الامتحان بتاريخ 14.12.2026: راسب – أخطاء جسيمة: 1، أخطاء بسيطة: 0 (الحد: 4)“ */
     simulationErgebnis: ({ datum, status, schwer, leicht, grenze, offen }) =>
       `محاكاة الامتحان${datum ? ` بتاريخ ${datum}` : ""}: ${STATUS[status]} – ` +

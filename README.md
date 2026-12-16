@@ -49,6 +49,11 @@ Jeder Schüler hat zwei Karten, oben umschaltbar: **Ausbildung** und **Prüfung*
   Stadt. Fehler werden wie bei der Simulation gezählt; „Ergebnis laut Prüfer“ hat Vorrang. Bei einer Wiederholung kommt
   eine weitere Karte dazu (1., 2. … praktische Prüfung), die alte bleibt. Spätere Änderungen an der Vorlage ändern
   angelegte Prüfungen nicht. In der Schülerliste steht danach „Prüfung bestanden ✓“.
+- **Fahrstunde (Notizkarte):** dritter Reiter. Während der Fahrstunde antippen, was nicht klappt (z. B.
+  Schulterblick vergessen, zu schnell, zu zögerlich, Spur nicht gehalten) – jeder Tipp zählt eins hoch, „−“
+  korrigiert. Jeden Tag beginnt eine leere Karte, frühere Fahrstunden bleiben mit Datum erhalten. Oben stehen die
+  häufigsten Fehler der letzten 10 Stunden. Punkte und Gruppen lassen sich unter *Bearbeiten* ändern oder ergänzen.
+  Eigenes Notizfeld und PDF (auch Deutsch / Arabisch).
 - **Notizen:** je ein Notizfeld auf der Ausbildungskarte, für jede Prüfungssimulation und für jede praktische
   Prüfung. Gespeichert wird beim Tippen; die Notizen stehen auch im PDF.
 - **PDF Deutsch / Arabisch:** zweisprachiges Protokoll (Deutsch links, Arabisch rechts) für Ausbildungskarte,
